@@ -35,7 +35,7 @@ def decide_resources(
         "available_memory_mib": available_memory_mib,
         "retain_candidates": retain_candidates,
         "prewarm_candidates": prewarm_candidates,
-    })
+    }, agent="resources")
 
     action = decision.get("action")
     target = decision.get("target")

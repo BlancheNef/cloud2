@@ -17,4 +17,4 @@ SCENE_PROMPT = """
 
 def understand_scene(observation: dict[str, object]) -> dict[str, object]:
     """根据一条已在手机端过滤的观测，推测用户场景。"""
-    return invoke_llm(SCENE_PROMPT, observation)
+    return invoke_llm(SCENE_PROMPT, observation, agent="scene")

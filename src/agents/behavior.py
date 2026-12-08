@@ -215,7 +215,7 @@ def infer_behavior_patterns(
         counts = {side: {k: v for k, v in group.items() if k != "evidence_ids"}
                   for side, group in rule["evidence"].items()}
         summaries.append({**rule, "evidence": counts})
-    reply = invoke_llm(BEHAVIOR_PROMPT, {"candidates": summaries})
+    reply = invoke_llm(BEHAVIOR_PROMPT, {"candidates": summaries}, agent="behavior")
     selected = reply.get("rules")
     if not isinstance(selected, list):
         raise ValueError("行为归纳结果缺少 rules 列表")

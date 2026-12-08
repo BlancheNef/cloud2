@@ -1,11 +1,14 @@
 import json
 import os
 from urllib.request import Request, urlopen
+from src.llm_archive import ArchivedCall
 
 
 def invoke_llm(
     system_prompt: str,
     context: dict[str, object],
+    *,
+    agent: str = "direct",
 ) -> dict[str, object]:
     """向 DeepSeek 提交任务说明和上下文，返回解析后的 JSON 对象。"""
     messages = [
@@ -31,9 +34,12 @@ def invoke_llm(
         data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
     )
 
-    with urlopen(request, timeout=30) as response:
-        body = json.load(response)
+    with ArchivedCall(agent, payload) as call:
+        raw = call.fetch(urlopen, request, timeout=30)
+        return parse_reply(json.loads(raw))
 
+
+def parse_reply(body: dict) -> dict[str, object]:
     choice = body["choices"][0]
     if choice["finish_reason"] != "stop":
         raise ValueError(f"模型回复未正常结束：{choice['finish_reason']}")
