@@ -1,0 +1,17 @@
+[project]
+name = "cloud2"
+version = "0.1.0"
+description = "端云协同实验的云端服务，调用 DeepSeek 完成场景理解、资源决策和行为记忆归纳。"
+readme = "README.md"
+authors = [
+    { name = "Thermidor", email = "messidor@qq.com" }
+]
+requires-python = ">=3.12"
+dependencies = []
+
+[project.scripts]
+cloud2 = "cloud2:main"
+
+[build-system]
+requires = ["uv_build>=0.12.23,<0.13.0"]
+build-backend = "uv_build"
