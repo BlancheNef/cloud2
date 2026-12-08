@@ -1,0 +1,112 @@
+# cloud2 · 手机资源调度实验
+
+`cloud2` 接收手机观测，调用 DeepSeek 推测用户接下来的活动，并给出资源调度建议。例如，用户从相机切到相册检查照片时，服务可能建议短时保留相机。手机负责在执行前核对当前状态。实验最终关注手机上的应用启动时延，意图预测和模型调用耗时用于分析过程。
+
+## 本地启动
+
+在 `cloud2` 目录下运行。项目使用 uv 和 Python 3.12。在该目录的 `.env` 中配置三个变量：
+
+| 变量 | 用途 |
+| --- | --- |
+| `DEEPSEEK_API_URL` | API 基础地址。客户端会追加 `/chat/completions`。 |
+| `DEEPSEEK_API_MODEL` | 本次实验使用的模型名。 |
+| `DEEPSEEK_API_KEY` | DeepSeek API 密钥。 |
+
+在 PowerShell 中启动服务并开启本地归档：
+
+```powershell
+$env:LLM_ARCHIVE_DIR = Join-Path $PWD 'llm-archive'
+uv run --locked --env-file .env python -m src.server
+```
+
+装有 GNU Make 时，也可以运行 `make serve`。服务监听 `http://127.0.0.1:4056`，按 `Ctrl+C` 停止。
+
+## 在 Linux 服务器上部署
+
+服务器需要 Git、GNU Make、uv 和 tmux，并能访问配置的 DeepSeek API。uv 根据项目的 `.python-version` 和 `uv.lock` 准备运行环境。
+
+### 1. 获取源码并配置环境
+
+登录服务器，克隆仓库并创建配置文件。
+
+```sh
+git clone https://github.com/BlancheNef/cloud2.git ~/cloud2
+cd ~/cloud2
+touch .env && chmod 600 .env
+```
+
+用编辑器在项目根目录的 `.env` 中填写前表列出的三个变量，每行一个 `名称=值`。启动时由 uv 读取。
+
+### 2. 用 Make 部署
+
+在项目根目录运行：
+
+```sh
+make deploy
+```
+
+`make deploy` 先运行 `make test`，测试通过后创建名为 `cloud2` 的 tmux 后台会话，在其中运行 `make serve`。模型调用默认归档到项目的 `llm-archive/`。
+
+用 `tmux attach -t cloud2` 查看服务输出。按 `Ctrl+B`，松开后按 `D` 可离开会话，服务会继续运行。在会话中按 `Ctrl+C` 可停止服务。更新代码或修改 `.env` 后，先停止服务，再运行 `make deploy`；服务器重启后也需重新运行。
+
+### 3. 验证云端接口
+
+`make deploy` 启动的服务监听 `0.0.0.0:4056`，接受所有 IPv4 网络接口上的连接。部署者可先在服务器上发一个空请求。收到 HTTP 400 和 `missing_fields` 表示预测入口已响应，此检查不调用模型。
+
+```sh
+curl -i -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:4056/predict
+```
+
+客户端使用服务器可达的 IP 或域名，例如 `http://server.example.com:4056/predict`。直连需要服务器防火墙和云安全组允许客户端访问 TCP 4056。部署者配置了 HTTPS 反向代理时，客户端使用代理提供的 HTTPS 地址。
+
+## 发送一次预测请求
+
+在客户端 PowerShell 中运行下面的例子，将 `$predictUrl` 替换为部署者提供的完整预测 URL。本机开发时可填 `http://127.0.0.1:4056/predict`。示例模拟一次没有个人历史的照片检查。手机端应先移除控件的 `text` 和 `hint`，只发送允许的结构线索，不采集截图。
+
+```powershell
+$predictUrl = 'http://server.example.com:4056/predict'
+$body = @{
+    foreground = 'demo.gallery'
+    recently_visible = @('demo.camera', 'demo.gallery')
+    installed = @('demo.camera', 'demo.gallery')
+    available_memory_mib = 1800
+    page = @{
+        path = 'gallery/photoReview'
+        nodes = @(@{ type = 'Image'; id = 'captured_photo_preview' })
+    }
+} | ConvertTo-Json -Depth 6
+
+$result = Invoke-RestMethod -Method Post -Uri $predictUrl -ContentType 'application/json; charset=utf-8' -Body $body
+$result | ConvertTo-Json -Depth 6
+```
+
+前四个字段必填。`page`、`database_page`、`touches_since_last_context`、`local_hour`、`personal_episodes` 和 `repeated_transitions` 可选。请求体上限为 128 KiB。
+
+返回值中，`scene.next_activity` 是推测的下一步活动，`intent` 对应 `scene.task`。资源建议由 `action`、`target` 和 `reason` 表示。例如，`retain` 配合 `demo.camera` 表示建议短时保留相机。`prewarm` 表示预热目标应用，`none` 表示跳过本次调度，此时 `target` 为空字符串。
+
+## 三个 Agent 如何协作
+
+| Agent | 触发方式 | 职责 |
+| --- | --- | --- |
+| 1 · 场景理解 | 每次有效预测 | 根据当前页面、近期应用和可选的个人经历，推测场景、任务、当前活动与下一步活动。[scene.py](src/agents/scene.py) |
+| 2 · 资源决策 | Agent 1 返回后 | 结合场景、可用内存和候选应用选择动作，并校验目标。没有可调度应用时直接返回 `none`。[resources.py](src/agents/resources.py) |
+| 3 · 行为归纳 | 单独调用 Python 函数 `infer_behavior_patterns` | 从含 `From`、`Page`、`To`、`At`（Unix 秒）的历史切换中统计重访。调用方指定观察窗口 `revisit_window_seconds`；有候选规则时才调用模型，返回所选规律及其证据。[behavior.py](src/agents/behavior.py) |
+
+`POST /predict` 只串联 Agent 1 和 2。阅读这条链路可从 HTTP 入口进入编排函数，再查看各 Agent 共用的 DeepSeek 客户端。[server.py](src/server.py) · [orchestrator.py](src/orchestrator.py) · [invoke_llm.py](src/invoke_llm.py)
+
+## 查看模型调用归档
+
+按上述方式启动后，打开本地 `cloud2/llm-archive/YYYY-MM-DD.jsonl`（UTC 日期）。用 `agent` 区分三个 Agent，用 `call_id` 配对同一次调用：
+
+- `request` 在发送前写入。`payload.messages` 含实际系统提示词和发给模型的上下文。
+- `result` 记录 `raw_response`、`http_status`、`elapsed_ms` 和 `error`。即使模型回复解析失败，仍可检查原始响应。
+
+个人长期记忆由手机维护。开发阶段的归档会保存本次调用携带的个人上下文。归档写入进程的 `LLM_ARCHIVE_DIR` 所指目录；未设置时关闭。归档和 `.env` 已加入 Git 忽略规则。[llm_archive.py](src/llm_archive.py)
+
+## 运行测试
+
+```powershell
+uv run --locked python -m unittest discover -s tests -v
+```
+
+也可以运行 `make test`。现有 5 项单元测试使用模拟响应，覆盖请求与结果配对、异常响应体、上游 HTTP 错误、并发超时和关闭归档。上面的 `POST /predict` 示例会实际调用 DeepSeek，可用于验证 HTTP 入口和在线编排。[test_llm_archive.py](tests/test_llm_archive.py)

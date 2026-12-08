@@ -1,4 +1,5 @@
 import json
+import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import URLError
 from src.orchestrator import run_online
@@ -73,7 +74,7 @@ class PredictHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    address = ("127.0.0.1", 4056)
+    address = (os.environ.get("CLOUD2_HOST", "127.0.0.1"), 4056)
     with ThreadingHTTPServer(address, PredictHandler) as server:
-        print("Listening on http://127.0.0.1:4056")
+        print(f"Listening on http://{address[0]}:{address[1]}", flush=True)
         server.serve_forever()
