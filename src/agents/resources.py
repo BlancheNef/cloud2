@@ -6,6 +6,9 @@ RESOURCE_PROMPT = """
 有 observation 时，以 event 确定本次触发点，结合 trajectory 和 current 判断先前的任务是否仍相关。
 memory 描述整机内存余量。候选应用的驻留状态和内存成本需要独立证据。
 last_decision 中 not_executed 表示上次只给出了建议。候选列表只限定目标，可选择 none。
+即使候选刚离开或曾长时间停留，也要说明它和当前任务的具体关联。应用内换页本身没有跨应用返回的含义。
+若有 revisit_evidence，可比较相同切换与对照的短时返回次数；条件更具体的页面证据优先。
+历史规律与当前线索冲突时可选择 none。不要由整机内存余量推断目标进程驻留或一定能节省的时延。
 
 可以选择以下动作：
 - retain：短时保留一个近期离开的应用，目标从 retain_candidates 中选。
@@ -55,6 +58,15 @@ def decide_resources(
     if isinstance(reason, str) and reason.strip():
         if action == "none":
             return {"action": "none", "target": "", "reason": reason}
+        # A relative decrease alone does not imply no chance of return. Veto a
+        # proposed target only when every matched outcome was observed and missed.
+        if action in ("retain", "prewarm") and any(
+            r["target"] == target and r["direction"] == "DECREASE" and
+            r["matched"]["returns"] == r["matched"]["incomplete"] == 0 and
+            r["matched"]["no_return_in_window"] >= 2
+            for r in (observation or {}).get("revisit_evidence", [])
+        ):
+            return {"action": "none", "target": "", "reason": "匹配的历史条件下重复观测到短时未返回，本轮跳过对该目标的调度"}
         if action == "retain" and target in retain_candidates:
             return {"action": action, "target": target, "reason": reason}
         if action == "prewarm" and target in prewarm_candidates:

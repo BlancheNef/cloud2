@@ -1,0 +1,68 @@
+[
+  {
+    "target": "com.huawei.hmos.camera",
+    "switched_to": "com.huawei.hmos.photos",
+    "to_page": "PhotoViewer",
+    "within_seconds": 45,
+    "direction": "INCREASE",
+    "matched": {
+      "returns": 6,
+      "no_return_in_window": 0,
+      "incomplete": 0
+    },
+    "comparison": {
+      "returns": 0,
+      "no_return_in_window": 6,
+      "incomplete": 0
+    }
+  },
+  {
+    "target": "com.huawei.hmos.camera",
+    "switched_to": "com.huawei.hmos.photos",
+    "to_page": "AlbumList",
+    "within_seconds": 45,
+    "direction": "DECREASE",
+    "matched": {
+      "returns": 0,
+      "no_return_in_window": 6,
+      "incomplete": 0
+    },
+    "comparison": {
+      "returns": 6,
+      "no_return_in_window": 0,
+      "incomplete": 0
+    }
+  },
+  {
+    "target": "com.zhihu.hmos",
+    "switched_to": "com.huawei.hmos.calculator",
+    "within_seconds": 45,
+    "direction": "INCREASE",
+    "matched": {
+      "returns": 6,
+      "no_return_in_window": 0,
+      "incomplete": 0
+    },
+    "comparison": {
+      "returns": 0,
+      "no_return_in_window": 6,
+      "incomplete": 0
+    }
+  },
+  {
+    "target": "com.zhihu.hmos",
+    "switched_to": "com.huawei.hmos.clock",
+    "within_seconds": 45,
+    "direction": "DECREASE",
+    "matched": {
+      "returns": 0,
+      "no_return_in_window": 6,
+      "incomplete": 0
+    },
+    "comparison": {
+      "returns": 6,
+      "no_return_in_window": 0,
+      "incomplete": 0
+    }
+  }
+]

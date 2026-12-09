@@ -79,6 +79,7 @@ def extract_revisits(episodes: list[dict], *, observed_until: int | None = None)
         departure = {
             "evidence_id": _stable_id("visit", *identity),
             "target_app": source, "page": page, "switched_to": target,
+            "to_page": event.get("ToPage", ""),
             "left_at": at, "returned_at": None, "background_seconds": None,
             "followup_seconds": 0,
         }
@@ -176,6 +177,16 @@ def build_rule_candidates(
             by_hour[hour].append(visit)
         for dest, subset in by_destination.items():
             compare_subset("TRANSITION", {"switched_to": dest}, subset, "同一应用切往其他应用")
+            pages = defaultdict(list)
+            for v in subset:
+                if v["to_page"]:
+                    pages[v["to_page"]].append(v)
+            for page, group in pages.items():
+                others = [v for v in subset if v["to_page"] and v["to_page"] != page]
+                if others:
+                    compare("TRANSITION", {"switched_to": dest, "to_page": page, "within_seconds": window},
+                            _window_evidence(group, 0, window), _window_evidence(others, 0, window),
+                            "切入同一应用的其他已知页面")
         for start, end in windows:
             hours = [(start + n) % 24 for n in range((end - start) % 24)]
             subset = [visit for h in hours for visit in by_hour.get(h, ())]
@@ -209,6 +220,12 @@ def infer_behavior_patterns(
     if not candidates:
         return []
 
+    return select_rules(candidates)
+
+
+def select_rules(candidates: list[dict]) -> list[dict]:
+    if not candidates:
+        return []
     # 模型只需汇总计数。逐条证据 ID 留在返回给手机的规则中。
     summaries = []
     for rule in candidates:

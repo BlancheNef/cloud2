@@ -57,7 +57,7 @@ def corpus():
 
 
 def episodes(rows):
-    return [{"From": a[2], "Page": a[3]["path"], "To": b[2], "At": b[0]}
+    return [{"From": a[2], "Page": a[3]["path"], "To": b[2], "ToPage": b[3]["path"], "At": b[0]}
             for a, b in zip(rows, rows[1:]) if a[2] != b[2]]
 
 
@@ -85,12 +85,32 @@ CASES = {3: "拍摄后查看单张照片", 5: "离开拍摄进入笔记编辑页
          8: "阅读中切到计算器", 10: "正文返回信息流", 12: "日历后打开计算器", 15: "离开相机浏览相册列表"}
 
 
+def challenge():
+    # Include a real exception to the learned routine and a missing page.
+    rows = session(1770000000 + 7*86400, [
+        ("note", 55), ("lens", 20), ("albums", 62), ("clock", 70), ("feed", 30),
+        ("article", 60), ("calc", 17), ("article", 75), ("lens", 32), ("preview", 63),
+        ("calendar", 44), ("lens", 20), ("preview", 13), ("lens", 41), ("note", 58)])
+    t, d, b, _ = rows[12]
+    rows[12] = (t, d, b, {})
+    return rows, {2: "相册网格", 6: "阅读后使用计算器", 9: "打破单张照片的重访规律", 12: "图库缺少页面结构"}
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
     parser.add_argument("--rules", type=Path)
+    parser.add_argument("--challenge", action="store_true")
+    parser.add_argument("--learn", action="store_true", help="write rules from training sessions only")
     args = parser.parse_args()
-    _, heldout = corpus()
+    days, heldout = corpus()
+    if args.learn:
+        from src.revisits import learn
+        rules = learn([episodes(s) for s in days], 45)
+        args.output.parent.mkdir(parents=True, exist_ok=True)
+        args.output.write_text(json.dumps(rules, indent=2)+"\n", encoding="utf-8")
+        return
+    heldout, cases = challenge() if args.challenge else (heldout, CASES)
     rules = json.loads(args.rules.read_text(encoding="utf-8")) if args.rules else None
 
     def run(i):
@@ -99,12 +119,12 @@ def main():
             p["behavior_rules"] = rules
         start = time.monotonic()
         result = handle_predict(p)
-        return {"visit_id": i+1, "scenario": CASES[i], "next_observed": heldout[i+1][2],
+        return {"visit_id": i+1, "scenario": cases[i], "next_observed": heldout[i+1][2],
                 "dwell_seconds": heldout[i][1], "elapsed_s": round(time.monotonic()-start, 2),
                 "result": result}
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(run, CASES))
+        results = list(pool.map(run, cases))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(results, ensure_ascii=False, indent=2)+"\n", encoding="utf-8")
 

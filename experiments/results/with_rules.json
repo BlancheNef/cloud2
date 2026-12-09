@@ -1,0 +1,149 @@
+[
+  {
+    "visit_id": 4,
+    "scenario": "拍摄后查看单张照片",
+    "next_observed": "com.huawei.hmos.camera",
+    "dwell_seconds": 14,
+    "elapsed_s": 2.11,
+    "result": {
+      "scene": {
+        "context": "用户先看时钟，再查日历月视图，随后打开相机取景器，最后进入图库照片查看器",
+        "task": "拍摄照片并查看刚拍的照片",
+        "activity": "在相机中短暂停留后切换到图库的图片查看页面浏览照片",
+        "next_activity": "查看照片细节，可能左右滑动浏览或返回相机继续拍摄",
+        "evidence": "相机停留26秒后切换到图库的PhotoViewer页面，且图库页面显示filmStrip与backButton",
+        "alternative": "用户也可能只是未拍照就打开图库查看旧照片"
+      },
+      "intent": "拍摄照片并查看刚拍的照片",
+      "action": "retain",
+      "target": "com.huawei.hmos.camera",
+      "reason": "用户从相机取景器切到图库查看器，任务仍是拍摄并查看照片；revisit_evidence 显示相机与图库间 45 秒内短时返回 6 次、对照 0 次，说明相机很可能被再次打开，短时保留可加速回到拍摄。"
+    }
+  },
+  {
+    "visit_id": 6,
+    "scenario": "离开拍摄进入笔记编辑页",
+    "next_observed": "com.zhihu.hmos",
+    "dwell_seconds": 80,
+    "elapsed_s": 1.78,
+    "result": {
+      "scene": {
+        "context": "用户较早先看了时钟和日历，随后用了相机和照片，现在又回到相机后切到备忘录编辑页。",
+        "task": "从拍照记录或查看照片，转向在备忘录里记录或整理内容",
+        "activity": "在备忘录编辑器中编写或编辑一条笔记",
+        "next_activity": "继续输入文字，或使用工具栏插入内容后保存",
+        "evidence": "当前位于备忘录 Editor 页面，可见 editor 与 toolbar 控件",
+        "alternative": "用户只是临时打开备忘录查看已有内容，未必是在新建笔记"
+      },
+      "intent": "从拍照记录或查看照片，转向在备忘录里记录或整理内容",
+      "action": "retain",
+      "target": "com.huawei.hmos.photos",
+      "reason": "用户刚在相机与照片间往返，随后进入备忘录编辑，之后可能回看照片核对内容后继续记录，短时保留照片应用有利于这种跨应用往返。"
+    }
+  },
+  {
+    "visit_id": 8,
+    "scenario": "从信息流进入正文",
+    "next_observed": "com.huawei.hmos.calculator",
+    "dwell_seconds": 88,
+    "elapsed_s": 3.25,
+    "result": {
+      "scene": {
+        "context": "用户从多个工具类应用（时钟、日历、相机、相册、笔记）连续切换后进入知乎，停留约24秒有两次列表滚动，随后页面跳转。",
+        "task": "浏览知乎内容，可能正在浏览信息流或查看某个回答/文章后进入详情或评论视图。",
+        "activity": "在知乎首页浏览信息流，发生列表滚动，然后从首页（pages/Index 的 NavBar 态）进入新的页面态（NavDestination 包含 fixedReactionBar，固定反应栏，常见于回答详情页或想法/视频详情页）。",
+        "next_activity": "在知乎详情页阅读内容，可能点赞、评论或收藏等互动，或继续滚动浏览回答。",
+        "evidence": "从 visit 7 到 visit 8 的 page_changed，容器由 /NavBar 变为 /NavDestination，可见控件从 tab_bar 变为 fixedReactionBar。",
+        "alternative": "用户可能是从首页点击某条内容进入详情，也可能是返回栈中的页面切换；无法完全排除在首页内切换标签页的可能。"
+      },
+      "intent": "浏览知乎内容，可能正在浏览信息流或查看某个回答/文章后进入详情或评论视图。",
+      "action": "none",
+      "target": "",
+      "reason": "当前用户正深入知乎详情页阅读，接下来大概率继续在该应用内互动；没有证据表明会很快返回之前的工具类应用，提前预读也缺乏明确目标。"
+    }
+  },
+  {
+    "visit_id": 9,
+    "scenario": "阅读中切到计算器",
+    "next_observed": "com.zhihu.hmos",
+    "dwell_seconds": 18,
+    "elapsed_s": 3.06,
+    "result": {
+      "scene": {
+        "context": "用户在多个工具与内容应用间快速切换，近期在知乎浏览了约两分钟并滚动列表，随后跳转到计算器；revisit_evidence 显示知乎到计算器的相似切换在过去45秒窗口内多次出现，可能形成交替使用的习惯。",
+        "task": "在知乎阅读内容后进行数值计算，可能是处理文章中涉及的数据或算账。",
+        "activity": "从知乎页面离开并打开计算器，当前停留在计算器主界面，键盘与显示屏可见但尚无输入证据。",
+        "next_activity": "在计算器中输入并完成一次运算，或返回知乎继续阅读。",
+        "evidence": "最近一次转移为 com.zhihu.hmos 的 pages/Index 切换到 com.huawei.hmos.calculator，当前页面为 Calculator 且可见 keypad、display。",
+        "alternative": "也可能是随手打开计算器备用，与知乎阅读内容无直接关联。"
+      },
+      "intent": "在知乎阅读内容后进行数值计算，可能是处理文章中涉及的数据或算账。",
+      "action": "retain",
+      "target": "com.zhihu.hmos",
+      "reason": "用户刚在知乎阅读约112秒后切到计算器，revisit_evidence显示过去45秒内知乎→计算器交替切换6次且对照为0，说明知乎极可能被快速返回继续阅读，短时保留可减少重载等待。"
+    }
+  },
+  {
+    "visit_id": 11,
+    "scenario": "正文返回信息流",
+    "next_observed": "com.huawei.hmos.calendar",
+    "dwell_seconds": 30,
+    "elapsed_s": 2.92,
+    "result": {
+      "scene": {
+        "context": "用户在知乎浏览内容，在多个应用间切换后回到知乎，当前从单条内容页返回首页信息流列表。",
+        "task": "在知乎上进行碎片化阅读，期间穿插相机拍照、记事本编辑等临时任务。",
+        "activity": "已结束的停留是知乎单条内容页（可见固定互动栏），翻动列表2帧，停留约65秒；当前回到知乎首页，显示底部标签栏，继续浏览信息流。",
+        "next_activity": "在知乎首页浏览推荐内容列表，可能点击进入下一篇内容或切换底部标签页。",
+        "evidence": "最近一次 page_changed 从知乎内容页（fixedReactionBar）返回知乎首页（tab_bar）。",
+        "alternative": "也可能是在知乎多个内容页之间连续跳转，而非真正返回列表。"
+      },
+      "intent": "在知乎上进行碎片化阅读，期间穿插相机拍照、记事本编辑等临时任务。",
+      "action": "none",
+      "target": "",
+      "reason": "用户当前正在知乎首页继续碎片化阅读，之前穿插的相机、记事本等应用属于临时任务，没有证据表明短时间内会再次打开；候选应用均无明确的近期返回需求，提前保留或预读价值不足。"
+    }
+  },
+  {
+    "visit_id": 13,
+    "scenario": "日历后打开计算器",
+    "next_observed": "com.huawei.hmos.clock",
+    "dwell_seconds": 64,
+    "elapsed_s": 2.95,
+    "result": {
+      "scene": {
+        "context": "用户频繁切换多个生活与信息类应用，包括时钟、日历、相机、相册、备忘录、知乎和计算器，整体使用节奏较快，可能处于日常多任务处理或信息收集状态。",
+        "task": "最近一次转移是从日历（查看月视图）切换到计算器，可能是在核对日期相关数据后进行简单计算，或临时需要计算功能。",
+        "activity": "当前停留在计算器界面，可见数字键盘和显示屏，但尚未观察到具体输入操作。",
+        "next_activity": "可能进行数值计算，输入数字和运算符；也可能完成计算后返回日历或其他应用继续之前的事务。",
+        "evidence": "当前界面为计算器，显示数字键盘和显示屏；上一停留为日历月视图，停留75秒后切换。",
+        "alternative": "可能只是误触打开计算器，或从日历中退出后随手点开计算器，实际并无明确计算需求。"
+      },
+      "intent": "最近一次转移是从日历（查看月视图）切换到计算器，可能是在核对日期相关数据后进行简单计算，或临时需要计算功能。",
+      "action": "retain",
+      "target": "com.huawei.hmos.calendar",
+      "reason": "用户刚在日历月视图停留75秒后切到计算器，可能核对日期数据后临时计算，完成后大概率返回日历继续事务，短时保留日历有利于返回时快速恢复。"
+    }
+  },
+  {
+    "visit_id": 16,
+    "scenario": "离开相机浏览相册列表",
+    "next_observed": "com.huawei.hmos.calendar",
+    "dwell_seconds": 70,
+    "elapsed_s": 1.95,
+    "result": {
+      "scene": {
+        "context": "典型的多任务切换使用场景，用户在拍照后进入相册查看或整理照片。",
+        "task": "查看刚拍摄的照片",
+        "activity": "相机拍摄后切换到相册，当前停留在相册的相册列表页，可用于浏览或选择相册。",
+        "next_activity": "打开刚拍摄照片所在的相册，继续查看或编辑照片。",
+        "evidence": "最近一次切换：从相机取景器（visit_id 15，停留28秒）切换到相册 AlbumList 页（visit_id 16），可见 albumGrid 与 tabs 控件。",
+        "alternative": "用户也可能只是进入相册做其他整理操作，如创建相册或管理照片，而非查看刚拍的照片。"
+      },
+      "intent": "查看刚拍摄的照片",
+      "action": "retain",
+      "target": "com.huawei.hmos.camera",
+      "reason": "刚从相机切到相册；revisit_evidence 显示相机在45秒窗口内短时返回次数明显偏少（0 对 6），更具体的相册返回证据说明用户可能拍完还想回相机补拍或调整，短时保留相机与当前查看照片任务直接相关。"
+    }
+  }
+]

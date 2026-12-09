@@ -3,6 +3,7 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import URLError
 from src.orchestrator import run_online
+from src.revisits import learn, matching
 
 
 class InvalidRequest(ValueError):
@@ -25,6 +26,13 @@ def handle_predict(payload: dict) -> dict:
     if version == 2:
         observation = {key: payload[key] for key in ("event", "trajectory", "current")}
         validate_observation(observation)
+        if "behavior_rules" in payload:
+            try:
+                matches = matching(payload["behavior_rules"], observation)
+            except ValueError:
+                raise InvalidRequest("invalid_behavior_rules")
+            if matches:
+                observation["revisit_evidence"] = matches
         memory = payload["memory"]
         if not (isinstance(memory, dict)
                 and type(memory.get("total_mib")) is int and memory["total_mib"] > 0
@@ -112,7 +120,7 @@ class PredictHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_POST(self):
-        if self.path != "/predict":
+        if self.path not in ("/predict", "/behavior"):
             return self.send_json(404, {"error": "unknown_path"})
 
         try:
@@ -129,7 +137,16 @@ class PredictHandler(BaseHTTPRequestHandler):
             return self.send_json(400, {"error": "expected_json_object"})
 
         try:
-            result = handle_predict(payload)
+            if self.path == "/behavior":
+                try:
+                    rules = learn(payload.get("sessions"), payload.get("revisit_window_seconds"))
+                except ValueError as error:
+                    if str(error).startswith("invalid "):
+                        raise InvalidRequest("invalid_behavior_input") from error
+                    raise
+                result = {"rules": rules}
+            else:
+                result = handle_predict(payload)
         except InvalidRequest as error:
             return self.send_json(400, error.body)
         except (URLError, TimeoutError, ValueError, KeyError, IndexError, TypeError):
@@ -139,7 +156,7 @@ class PredictHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    address = (os.environ.get("CLOUD2_HOST", "127.0.0.1"), 4056)
+    address = (os.environ.get("CLOUD2_HOST", "127.0.0.1"), int(os.environ.get("CLOUD2_PORT", "4056")))
     with ThreadingHTTPServer(address, PredictHandler) as server:
         print(f"Listening on http://{address[0]}:{address[1]}", flush=True)
         server.serve_forever()
