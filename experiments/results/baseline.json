@@ -1,0 +1,135 @@
+[
+  {
+    "visit_id": 4,
+    "scenario": "拍摄后查看单张照片",
+    "next_observed": "com.huawei.hmos.camera",
+    "dwell_seconds": 14,
+    "elapsed_s": 2.55,
+    "result": {
+      "scene": {
+        "context": "用户刚在相机应用停留约26秒后切换到相册，可能是查看或管理手机中的照片。",
+        "task": "在相册中查看照片。",
+        "activity": "正在相册的照片查看页浏览照片。",
+        "next_activity": "可能查看当前照片详情或切换照片，也可能返回相册列表。"
+      },
+      "intent": "在相册中查看照片。",
+      "action": "retain",
+      "target": "com.huawei.hmos.camera",
+      "reason": "用户刚从相机切换到相册查看照片，相机很可能在查看后继续拍摄，短时保留可加快返回速度；内存余量偏低但尚可支持一个近期应用驻留。"
+    }
+  },
+  {
+    "visit_id": 6,
+    "scenario": "离开拍摄进入笔记编辑页",
+    "next_observed": "com.zhihu.hmos",
+    "dwell_seconds": 80,
+    "elapsed_s": 2.08,
+    "result": {
+      "scene": {
+        "context": "用户连续在时钟、日历、相机、图库之间切换，像是在查看时间与日程后拍照并回看照片，随后再次使用相机，现在转到备忘录编辑页面",
+        "task": "正在编辑或新建备忘录内容",
+        "activity": "在备忘录编辑器中书写或整理笔记",
+        "next_activity": "继续输入笔记内容，或保存后返回备忘录列表"
+      },
+      "intent": "正在编辑或新建备忘录内容",
+      "action": "none",
+      "target": "",
+      "reason": "用户正在备忘录编辑，后续行为是继续输入或保存返回列表，与时钟、日历、相机、图库等候选应用的关联证据不足，提前保留或预读没有明显价值。"
+    }
+  },
+  {
+    "visit_id": 8,
+    "scenario": "从信息流进入正文",
+    "next_observed": "com.huawei.hmos.calculator",
+    "dwell_seconds": 88,
+    "elapsed_s": 2.16,
+    "result": {
+      "scene": {
+        "context": "用户在不同应用间频繁切换，包括时钟、日历、相机、相册、备忘录和知乎，可能在进行多任务处理或浏览内容",
+        "task": "在知乎中浏览内容并切换页面",
+        "activity": "从知乎的列表页/首页进入一个具体的内容详情页，页面显示固定的互动栏（固定ReactionBar），可能正在阅读回答或文章",
+        "next_activity": "阅读当前知乎内容，或进行点赞、评论等互动操作，也可能继续浏览其他内容"
+      },
+      "intent": "在知乎中浏览内容并切换页面",
+      "action": "retain",
+      "target": "com.huawei.hmos.notepad",
+      "reason": "用户常在多应用间切换，且备忘录停留时间长达80秒，是最近离开且较可能返回的应用；内存余量19.2%，短时保留成本可接受。"
+    }
+  },
+  {
+    "visit_id": 9,
+    "scenario": "阅读中切到计算器",
+    "next_observed": "com.zhihu.hmos",
+    "dwell_seconds": 18,
+    "elapsed_s": 1.88,
+    "result": {
+      "scene": {
+        "context": "用户正在移动设备上进行多任务切换，涉及相机、图库、记事本、知乎，最后打开计算器",
+        "task": "未知",
+        "activity": "刚切换到计算器应用，显示计算器主界面，可能准备进行数字计算",
+        "next_activity": "在计算器上输入数字或表达式进行计算"
+      },
+      "intent": "未知",
+      "action": "none",
+      "target": "",
+      "reason": "用户已切换到计算器且准备进行数字计算，当前任务不需要保留或预读其他应用；内存余量偏低，进一步预读或保留证据不足的目标可能造成浪费。"
+    }
+  },
+  {
+    "visit_id": 11,
+    "scenario": "正文返回信息流",
+    "next_observed": "com.huawei.hmos.calendar",
+    "dwell_seconds": 30,
+    "elapsed_s": 2.47,
+    "result": {
+      "scene": {
+        "context": "用户在多应用间频繁切换，涵盖时钟、日历、相机、相册、记事本、知乎、计算器等，可能处于日常使用或任务处理中，近期主要在浏览知乎内容。",
+        "task": "在知乎应用内浏览内容，可能查看回答或文章详情。",
+        "activity": "当前从知乎的详情/导航页返回首页（NavBar），页面显示底部标签栏，此前在详情页停留65秒并轻微滚动列表。",
+        "next_activity": "在知乎首页浏览推荐内容，切换标签或点击感兴趣的话题继续阅读。"
+      },
+      "intent": "在知乎应用内浏览内容，可能查看回答或文章详情。",
+      "action": "retain",
+      "target": "com.huawei.hmos.notepad",
+      "reason": "用户在多应用间频繁切换，记事本此前编辑停留80秒、是最可能回切的应用；当前内存余量偏低（19.2%），短时保留其驻留可避免重新加载，相机、时钟等也可快速切回但首选记事本。"
+    }
+  },
+  {
+    "visit_id": 13,
+    "scenario": "日历后打开计算器",
+    "next_observed": "com.huawei.hmos.clock",
+    "dwell_seconds": 64,
+    "elapsed_s": 2.62,
+    "result": {
+      "scene": {
+        "context": "用户在多个应用间频繁切换，包括时钟、日历、相机、相册、记事本、知乎和计算器，呈现出混杂的日常手机使用状态",
+        "task": "浏览知乎内容并在计算器与日历之间辅助处理事务，可能涉及日程或数据核算",
+        "activity": "刚刚从日历月视图切换回计算器页面，准备进行数值计算",
+        "next_activity": "在计算器界面输入数字或运算，完成后可能返回日历核对日期或继续浏览知乎"
+      },
+      "intent": "浏览知乎内容并在计算器与日历之间辅助处理事务，可能涉及日程或数据核算",
+      "action": "retain",
+      "target": "com.huawei.hmos.calendar",
+      "reason": "刚从日历月视图切到计算器，用户很可能算完数值后返回日历核对日期；内存剩余 19.2% 尚可，短时保留日历可避免冷启动。"
+    }
+  },
+  {
+    "visit_id": 16,
+    "scenario": "离开相机浏览相册列表",
+    "next_observed": "com.huawei.hmos.calendar",
+    "dwell_seconds": 70,
+    "elapsed_s": 2.61,
+    "result": {
+      "scene": {
+        "context": "用户正在多款华为系统应用与知乎之间频繁切换，此前刚在相机取景器停留并切换至相册",
+        "task": "查看拍摄的照片并在相册中进行管理",
+        "activity": "在相册列表页浏览相册网格",
+        "next_activity": "点开某个相册查看照片，或切换到其他应用继续多任务操作"
+      },
+      "intent": "查看拍摄的照片并在相册中进行管理",
+      "action": "retain",
+      "target": "com.huawei.hmos.camera",
+      "reason": "用户刚在相机取景器与相册间频繁切换，拍摄后回到相册查看管理，相机是紧接本次任务前离开的应用，短时保留便于拍完继续回看或补拍，且内存仍有余量。"
+    }
+  }
+]
