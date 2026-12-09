@@ -12,15 +12,20 @@ def prepare(plan, log_rows, split):
         raise ValueError("invalid train/test split")
     end = len(plan)
     actual = log_rows[-end:]
-    if ([r["current"]["bundle"] for r in actual] != [r["bundle"] for r in plan] or
-            any(b["event"]["from_visit_id"] != a["current"]["visit_id"] for a, b in zip(actual, actual[1:]))):
+    if [r["current"]["bundle"] for r in actual] != [r["bundle"] for r in plan]:
         raise ValueError("the observed visits must match the whole controlled sequence in order")
+    for a, b in zip(actual, actual[1:]):
+        first = a["current"]["visit_id"]
+        between = [v for v in b["trajectory"] if v["visit_id"] >= first]
+        if ([v["visit_id"] for v in between] != list(range(first, b["current"]["visit_id"])) or
+                any(v["bundle"] != a["current"]["bundle"] for v in between)):
+            raise ValueError("an intervening application or a missing visit was observed")
     train = [[]]
     for i in range(1, split):
         if plan[i].get("new_session"):
             train.append([])
             continue
-        a, b = [r["current"] for r in actual[i-1:i+1]]
+        a, b = actual[i]["trajectory"][-1], actual[i]["current"]
         train[-1].append({"At": plan[i]["at"], "From": a["bundle"], "To": b["bundle"],
                       "Page": a.get("page", {}).get("path", ""), "ToPage": b.get("page", {}).get("path", "")})
     cases = []
@@ -58,7 +63,7 @@ def main():
         plan = json.loads(args.plan.read_text(encoding="utf-8"))
         # Limit retrieval to the final N request lines; never save the original watch log.
         log = subprocess.check_output(["hdc", "shell",
-            f"""grep '^{{"schema_version"' /data/local/tmp/phone2/watch.log | tail -n {len(plan)}"""])
+            f"""grep '^{{"schema_version":2,"event":{{"type":"app_changed"' /data/local/tmp/phone2/watch.log | tail -n {len(plan)}"""])
         data = prepare(plan, [json.loads(line) for line in log.splitlines() if line.strip()], args.split)
     else:
         trial = json.loads(args.fixture.read_text(encoding="utf-8"))

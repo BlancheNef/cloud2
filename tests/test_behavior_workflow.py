@@ -2,6 +2,7 @@ import unittest
 from unittest.mock import patch
 
 from experiments.intent_replay import corpus, episodes, payload, challenge
+from experiments.device_trial import prepare
 from src.agents.resources import decide_resources
 from src.revisits import learn, matching
 from src.server import validate_observation
@@ -53,3 +54,15 @@ class BehaviorWorkflow(unittest.TestCase):
             self.assertEqual(action(rule), "none")
             self.assertEqual(action(rule | {"matched": rule["matched"] | {"incomplete": 1}}), "retain")
             self.assertEqual(action(rule | {"target": "demo.unrelated"}), "retain")
+
+    def test_device_fixture_allows_in_app_pages_and_excludes_unplanned_apps(self):
+        # The phone saw both feed and article during a single scripted app stay.
+        ids = [5, 6, 8, 9, 11, 12]
+        observed = [payload(self.rows, i) for i in ids]
+        plan = [{"at": self.rows[i][0], "bundle": self.rows[i][2]} for i in ids]
+        fixture = prepare(plan, observed, 3)
+        self.assertEqual(len(fixture["cases"]), 2)
+        self.assertEqual(fixture["sessions"][0][-1]["Page"], self.rows[7][3]["path"])
+        self.assertEqual(set(fixture["cases"][0]["payload"]["installed"]), {s["bundle"] for s in plan})
+        with self.assertRaises(ValueError):
+            prepare(plan[:2]+plan[3:], observed[:2]+observed[3:], 2)
