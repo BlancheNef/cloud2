@@ -94,6 +94,21 @@ $result | ConvertTo-Json -Depth 6
 
 `POST /predict` 只串联 Agent 1 和 2。阅读这条链路可从 HTTP 入口进入编排函数，再查看各 Agent 共用的 DeepSeek 客户端。[server.py](src/server.py) · [orchestrator.py](src/orchestrator.py) · [invoke_llm.py](src/invoke_llm.py)
 
+## v2 请求与 Agent 输入设计
+
+服务端支持 v2 和原有的未标版本请求。旧客户端可继续使用上面的[兼容请求示例](#发送一次预测请求)。升级顺序为先更新服务端，再更新手机端。缺少必填字段、版本不支持或 v2 停留编号无法对应本次事件时，服务返回 HTTP 400。
+
+新版手机请求用 `schema_version: 2` 标识。服务端从请求顶层原样取出 `event`、`trajectory`、`current`，组装同一份 `observation` 传给两个在线 Agent。`trajectory` 按时间排列，每段已结束的停留包含应用、页面结构、进入和离开原因、观测时长和列表变化帧数。`event.from_visit_id` 指向刚结束的停留，`event.to_visit_id` 对应 `current.visit_id`，当前前台包名取自 `current.bundle`。
+
+| 在线 Agent | 接收的输入 | 在知乎返回首页时如何使用 |
+| --- | --- | --- |
+| Agent 1 · 场景理解 | `observation` | 读取“知乎正文 → 计算器 → 知乎正文 → 知乎首页”的先后顺序。本次事件是最后一次应用内换页，可据此推测当前任务和下一步活动。 |
+| Agent 2 · 资源决策 | 相同的 `observation`、Agent 1 本次输出的 `scene`、`memory`、`retain_candidates`、`prewarm_candidates`，以及可选的 `last_decision` | 核对用户离开计算器后又在知乎停留了 15.621 秒，并已返回首页。结合整机余量和上一条建议的执行状态，判断此时保留计算器是否仍有价值。 |
+
+候选应用继续由服务端构造。从 `installed` 排除当前前台包得到 `prewarm_candidates`，再从 `recently_visible` 中筛出属于该集合的包作为 `retain_candidates`。在这个例子里，唯一可保留的候选是计算器。`last_decision.for_visit_id = 3` 表示上次建议针对切回知乎正文的那一段，`execution_status = "not_executed"` 表示该建议只被记录。首次请求可以省略 `last_decision`。
+
+资源 Agent 接收的 `memory` 含 `total_mib`、`available_mib` 和 `available_pct`。手机用同一次系统采样提供这三个值，占比为 `100 × MemAvailable / MemTotal`。例如总内存 11438 MiB、估计可用 1763 MiB、可用占比 15.4% 描述的是一份独立的整机快照。候选 App 的实际驻留状态和保留代价仍需进程级观测。Agent 3 继续通过离线行为归纳入口运行。
+
 ## 查看模型调用归档
 
 按上述方式启动后，打开本地 `cloud2/llm-archive/YYYY-MM-DD.jsonl`（UTC 日期）。用 `agent` 区分三个 Agent，用 `call_id` 配对同一次调用：
@@ -109,4 +124,4 @@ $result | ConvertTo-Json -Depth 6
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-也可以运行 `make test`。现有 5 项单元测试使用模拟响应，覆盖请求与结果配对、异常响应体、上游 HTTP 错误、并发超时和关闭归档。上面的 `POST /predict` 示例会实际调用 DeepSeek，可用于验证 HTTP 入口和在线编排。[test_llm_archive.py](tests/test_llm_archive.py)
+也可以运行 `make test`。接口测试覆盖 v2 双 Agent 输入、旧客户端和无效请求。归档测试使用模拟响应，覆盖请求与结果配对、异常响应体、上游 HTTP 错误、并发超时和关闭归档。上面的 `POST /predict` 示例会实际调用 DeepSeek，可用于验证 HTTP 入口和在线编排。[test_llm_archive.py](tests/test_llm_archive.py)

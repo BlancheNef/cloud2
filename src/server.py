@@ -5,8 +5,47 @@ from urllib.error import URLError
 from src.orchestrator import run_online
 
 
+class InvalidRequest(ValueError):
+    def __init__(self, error, **details):
+        self.body = {"error": error, **details}
+        super().__init__(error)
+
+
 def handle_predict(payload: dict) -> dict:
-    """处理手机已过滤的在线观测，返回候选资源动作。"""
+    """在调用模型前按请求版本校验并拆分上下文。"""
+    version = payload.get("schema_version", 1)
+    if type(version) is not int or version not in (1, 2):
+        raise InvalidRequest("unsupported_schema_version")
+    required = REQUIRED_FIELDS if version == 1 else (
+        "event", "trajectory", "current", "recently_visible", "installed", "memory"
+    )
+    missing = [key for key in required if key not in payload]
+    if missing:
+        raise InvalidRequest("missing_fields", fields=missing)
+    if version == 2:
+        observation = {key: payload[key] for key in ("event", "trajectory", "current")}
+        validate_observation(observation)
+        memory = payload["memory"]
+        if not (isinstance(memory, dict)
+                and type(memory.get("total_mib")) is int and memory["total_mib"] > 0
+                and type(memory.get("available_mib")) is int and 0 <= memory["available_mib"] <= memory["total_mib"]
+                and type(memory.get("available_pct")) in (float, int) and 0 <= memory["available_pct"] <= 100):
+            raise InvalidRequest("invalid_memory")
+        for key in ("recently_visible", "installed"):
+            if not isinstance(payload[key], list) or not all(isinstance(a, str) and a for a in payload[key]):
+                raise InvalidRequest("invalid_app_list", field=key)
+        resources = {key: payload[key] for key in ("installed", "recently_visible", "memory")}
+        if "last_decision" in payload:
+            last = payload["last_decision"]
+            if not (isinstance(last, dict) and type(last.get("for_visit_id")) is int
+                    and 0 < last["for_visit_id"] < observation["current"]["visit_id"]
+                    and last.get("action") in ("none", "retain", "prewarm")
+                    and isinstance(last.get("target"), str)
+                    and bool(last["target"]) == (last["action"] != "none")
+                    and last.get("execution_status") == "not_executed"):
+                raise InvalidRequest("invalid_last_decision")
+            resources["last_decision"] = last
+        return run_online({"observation": observation}, resources)
     scene_context = {
         "foreground": payload["foreground"],
         "recently_visible": payload["recently_visible"],
@@ -29,6 +68,34 @@ def handle_predict(payload: dict) -> dict:
     }
 
     return run_online(scene_context, resource_state)
+
+
+def validate_observation(observation):
+    event, visits, current = (observation[k] for k in ("event", "trajectory", "current"))
+    if not isinstance(visits, list) or not visits or not isinstance(event, dict):
+        raise InvalidRequest("invalid_observation")
+    previous_id = 0
+    for visit in [*visits, current]:
+        if not (isinstance(visit, dict) and type(visit.get("visit_id")) is int
+                and visit["visit_id"] > previous_id and isinstance(visit.get("bundle"), str)
+                and visit["bundle"] and isinstance(visit.get("page", {}), dict)):
+            raise InvalidRequest("invalid_visit")
+        previous_id = visit["visit_id"]
+    for visit in visits:
+        activity = visit.get("activity")
+        if not (visit.get("entered_by") in ("observation_started", "app_changed", "page_changed")
+                and visit.get("left_by") in ("app_changed", "page_changed")
+                and type(visit.get("observed_duration_ms")) is int and visit["observed_duration_ms"] >= 0
+                and isinstance(activity, dict)
+                and all(type(activity.get(k)) is int and activity[k] >= 0
+                        for k in ("list_moved_frames", "items_changed_frames"))):
+            raise InvalidRequest("invalid_visit_summary")
+    last = visits[-1]
+    if (type(event.get("from_visit_id")) is not int or event["from_visit_id"] != last["visit_id"]
+            or type(event.get("to_visit_id")) is not int or event["to_visit_id"] != current["visit_id"]
+            or event.get("type") != last["left_by"]
+            or (event["type"] == "app_changed") != (last["bundle"] != current["bundle"])):
+        raise InvalidRequest("invalid_transition")
 
 
 MAX_BODY_BYTES = 128 * 1024
@@ -61,12 +128,10 @@ class PredictHandler(BaseHTTPRequestHandler):
         if not isinstance(payload, dict):
             return self.send_json(400, {"error": "expected_json_object"})
 
-        missing = [key for key in REQUIRED_FIELDS if key not in payload]
-        if missing:
-            return self.send_json(400, {"error": "missing_fields", "fields": missing})
-
         try:
             result = handle_predict(payload)
+        except InvalidRequest as error:
+            return self.send_json(400, error.body)
         except (URLError, TimeoutError, ValueError, KeyError, IndexError, TypeError):
             return self.send_json(502, {"error": "prediction_failed"})
 

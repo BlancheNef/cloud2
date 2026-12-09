@@ -3,6 +3,9 @@ from src.invoke_llm import invoke_llm
 
 RESOURCE_PROMPT = """
 你负责为手机选择一次资源调度动作。输入中的 scene 是对用户行为的推测。
+有 observation 时，以 event 确定本次触发点，结合 trajectory 和 current 判断先前的任务是否仍相关。
+memory 描述整机内存余量。候选应用的驻留状态和内存成本需要独立证据。
+last_decision 中 not_executed 表示上次只给出了建议。候选列表只限定目标，可选择 none。
 
 可以选择以下动作：
 - retain：短时保留一个近期离开的应用，目标从 retain_candidates 中选。
@@ -18,9 +21,12 @@ def decide_resources(
     scene: dict[str, object],
     *,
     foreground: str,
-    available_memory_mib: int,
+    available_memory_mib: int | None = None,
     installed: list[str],
     recently_visible: list[str],
+    observation: dict | None = None,
+    memory: dict | None = None,
+    last_decision: dict | None = None,
 ) -> dict[str, object]:
 
     prewarm_candidates = [app for app in installed if app != foreground]
@@ -29,13 +35,19 @@ def decide_resources(
     if not prewarm_candidates:
         return {"action": "none", "target": "", "reason": "没有可调度的候选应用"}
 
-    decision = invoke_llm(RESOURCE_PROMPT, {
+    inputs = {
         "scene": scene,
         "foreground": foreground,
-        "available_memory_mib": available_memory_mib,
         "retain_candidates": retain_candidates,
         "prewarm_candidates": prewarm_candidates,
-    }, agent="resources")
+    }
+    if observation is None:
+        inputs["available_memory_mib"] = available_memory_mib
+    else:
+        inputs.update(observation=observation, memory=memory)
+        if last_decision is not None:
+            inputs["last_decision"] = last_decision
+    decision = invoke_llm(RESOURCE_PROMPT, inputs, agent="resources")
 
     action = decision.get("action")
     target = decision.get("target")
