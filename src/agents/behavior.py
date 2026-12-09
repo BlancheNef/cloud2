@@ -5,6 +5,8 @@ import json
 
 from src.invoke_llm import invoke_llm
 
+MIN_REPEATED_OUTCOMES = 2
+
 
 def summarize_transitions(episodes: list[dict]) -> list[dict]:
     counts = defaultdict(Counter)
@@ -116,10 +118,10 @@ def _candidate(kind, app, conditions, matched, comparison, compare_with):
     if not a["total"] or not b["total"]:
         return None
     # 用次数交叉相乘比较比例。未知结局分别取最好/最坏情况。
-    if (a["returns"] >= 2 and
+    if (a["returns"] >= MIN_REPEATED_OUTCOMES and
             a["returns"] * b["total"] > (b["returns"] + b["incomplete"]) * a["total"]):
         direction = "INCREASE"
-    elif (a["no_return_in_window"] >= 2 and
+    elif (a["no_return_in_window"] >= MIN_REPEATED_OUTCOMES and
           (a["returns"] + a["incomplete"]) * b["total"] < b["returns"] * a["total"]):
         direction = "DECREASE"
     else:

@@ -1,0 +1,86 @@
+[
+  {
+    "visit_id": 3,
+    "scenario": "相册网格",
+    "next_observed": "com.huawei.hmos.clock",
+    "dwell_seconds": 62,
+    "elapsed_s": 3.62,
+    "result": {
+      "scene": {
+        "context": "用户从相机取景器界面离开，切换到图库相册列表页。此前在备忘录编辑器中停留约55秒，随后短暂进入相机约20秒，期间无列表滚动或条目变化。",
+        "task": "未知：可能是在备忘录编辑后尝试拍照，如今查看刚拍摄的内容或相册；也可能是从相机切换到图库浏览。",
+        "activity": "当前停留在图库的相册列表页，可见相册网格和标签页控件，尚未观察到点击、滑动或条目变化。",
+        "next_activity": "可能打开某个相册或查看刚拍摄的照片/视频缩略图；若没有新照片，也可能只是浏览相册列表。",
+        "evidence": "事件显示从相机应用切换至图库应用，当前页面路径为 AlbumList，可见 albumGrid 与 tabs 控件。",
+        "alternative": "相机可能并未实际拍摄，用户只是短暂查看取景器后转到图库浏览已有内容。"
+      },
+      "intent": "未知：可能是在备忘录编辑后尝试拍照，如今查看刚拍摄的内容或相册；也可能是从相机切换到图库浏览。",
+      "action": "none",
+      "target": "",
+      "reason": "匹配的历史条件下重复观测到短时未返回，本轮跳过对该目标的调度"
+    }
+  },
+  {
+    "visit_id": 7,
+    "scenario": "阅读后使用计算器",
+    "next_observed": "com.zhihu.hmos",
+    "dwell_seconds": 17,
+    "elapsed_s": 3.45,
+    "result": {
+      "scene": {
+        "context": "用户在多个应用间连续切换，包括笔记、相机、相册、时钟、问答社区和计算器，像是零散使用或任务探索。",
+        "task": "未知；当前在计算器页面，可能进行数字计算或核对数据。",
+        "activity": "刚离开知乎内容页（有滑动浏览和互动栏），切换到计算器应用，当前停留在计算器界面。",
+        "next_activity": "可能执行计算操作，或根据知乎内容中提到数值进行核算后返回知乎。",
+        "evidence": "事件由知乎页面（fixedReactionBar）切换到计算器，revisit_evidence 显示用户多次从知乎切到计算器后未返回。",
+        "alternative": "计算器可能是独立的新任务（如快速计算），与知乎浏览无关。"
+      },
+      "intent": "未知；当前在计算器页面，可能进行数字计算或核对数据。",
+      "action": "retain",
+      "target": "com.zhihu.hmos",
+      "reason": "用户从知乎内容页切到计算器，revisit_evidence 显示 45 秒内从知乎切到计算器的短时返回次数明显高于对照（6 次返回 vs 0 次），很可能核算数值后回到知乎继续浏览，短时保留知乎可加快返回。"
+    }
+  },
+  {
+    "visit_id": 10,
+    "scenario": "打破单张照片的重访规律",
+    "next_observed": "com.huawei.hmos.calendar",
+    "dwell_seconds": 63,
+    "elapsed_s": 3.12,
+    "result": {
+      "scene": {
+        "context": "用户在相机与相册之间反复切换，刚从相机取景界面进入相册查看照片。",
+        "task": "查看最近拍摄的照片，可能确认拍摄效果或挑选照片。",
+        "activity": "在相册照片查看器中浏览单张照片，底部胶片条可见。",
+        "next_activity": "可能返回取景界面继续拍摄，或滑动胶片条/返回相册列表查看更多照片。",
+        "evidence": "当前停留在相册 PhotoViewer，可见 filmStrip 与 backButton；此前刚在相机取景界面停留 32 秒。",
+        "alternative": "也可能只是从相机跳转来查看已有照片，并非刚拍摄，拍摄意图不明确。"
+      },
+      "intent": "查看最近拍摄的照片，可能确认拍摄效果或挑选照片。",
+      "action": "retain",
+      "target": "com.huawei.hmos.camera",
+      "reason": "相机刚在32秒前离开进入相册查看照片，revisit_evidence显示45秒内从相册切回相机的短时返回有6次而对照为0次，用户很可能看完照片后返回取景界面继续拍摄，保留相机可降低返回时延。"
+    }
+  },
+  {
+    "visit_id": 13,
+    "scenario": "图库缺少页面结构",
+    "next_observed": "com.huawei.hmos.camera",
+    "dwell_seconds": 13,
+    "elapsed_s": 2.95,
+    "result": {
+      "scene": {
+        "context": "用户在多个应用间频繁切换，包括记事本、相机、图库、时钟、知乎、计算器、日历等，可能在进行多任务处理或信息收集。",
+        "task": "未知",
+        "activity": "最近一次切换从相机（取景器）进入图库（可能为相册列表或照片查看页面，当前页面信息缺失）。",
+        "next_activity": "可能查看照片、编辑照片或返回相机继续拍摄。",
+        "evidence": "轨迹显示多次在相机和图库之间往返（visit 2→3, 9→10, 12→13），表明用户可能在拍照后查看照片。",
+        "alternative": "用户可能只是随意切换应用，没有特定目的。"
+      },
+      "intent": "未知",
+      "action": "retain",
+      "target": "com.huawei.hmos.camera",
+      "reason": "轨迹显示相机与图库在短时间内多次往返（访问 2→3、9→10、12→13），当前刚从相机进入图库，用户很可能查看照片后返回相机继续拍摄，短时保留相机可减少重新加载取景器的时延。"
+    }
+  }
+]

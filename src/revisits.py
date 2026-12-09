@@ -2,19 +2,23 @@
 from src.agents.behavior import build_rule_candidates, extract_revisits, select_rules
 
 
+class InvalidHistory(ValueError):
+    """The client supplied a malformed or nonchronological session."""
+
+
 def learn(sessions, window):
     if type(window) is not int or not 1 <= window <= 3600 or not isinstance(sessions, list):
-        raise ValueError("invalid training input")
+        raise InvalidHistory("invalid training input")
     visits = []
     last = -1
     for session in sessions:
         if not isinstance(session, list):
-            raise ValueError("invalid session")
+            raise InvalidHistory("invalid session")
         for e in session:
             if (not isinstance(e, dict) or type(e.get("At")) is not int or not last <= e["At"] <= 4102444800
                     or not all(isinstance(e.get(k), str) and e[k] for k in ("From", "To"))
                     or not all(isinstance(e.get(k), str) for k in ("Page", "ToPage"))):
-                raise ValueError("invalid transition")
+                raise InvalidHistory("invalid transition")
             last = e["At"]
         visits.extend(extract_revisits(session))
     candidates = build_rule_candidates(visits, revisit_window_seconds=window, temporal_windows=())

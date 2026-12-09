@@ -22,10 +22,10 @@ class PredictTest(unittest.TestCase):
             "action": "retain", "target": "demo.calc", "reason": "计算器近期可见"
         }))
 
-    def post(self, payload):
+    def post(self, payload, path="/predict"):
         conn = HTTPConnection("127.0.0.1", self.port, timeout=5)
         try:
-            conn.request("POST", "/predict", json.dumps(payload), {"Content-Type": "application/json"})
+            conn.request("POST", path, json.dumps(payload), {"Content-Type": "application/json"})
             response = conn.getresponse()
             return response.status, json.loads(response.read())
         finally:
@@ -61,6 +61,22 @@ class PredictTest(unittest.TestCase):
     def test_first_decision_optional(self):
         self.assertEqual(self.post(self.v2())[0], 200)
         self.assertNotIn("last_decision", self.resource.call_args.args[1])
+
+    def test_offline_route_and_online_evidence_for_both_agents(self):
+        self.assertEqual(self.post({}, "/behavior"), (400, {"error": "invalid_behavior_input"}))
+        self.assertEqual(self.post({"sessions": [], "revisit_window_seconds": 45}, "/behavior"), (200, {"rules": []}))
+        self.scene.assert_not_called()
+        p = self.v2()
+        p["current"]["bundle"] = "demo.calc"
+        p["trajectory"][-1]["left_by"] = p["event"]["type"] = "app_changed"
+        group = {"returns": 3, "no_return_in_window": 0, "incomplete": 0}
+        other = dict(group, returns=0, no_return_in_window=3)
+        rule = dict(target="demo.reader", switched_to="demo.calc", direction="INCREASE", within_seconds=45,
+                    matched=group, comparison=other)
+        p["behavior_rules"] = [dict(rule, ignored="irrelevant content")]
+        self.assertEqual(self.post(p)[0], 200)
+        for agent in (self.scene, self.resource):
+            self.assertEqual(agent.call_args.args[1]["observation"]["revisit_evidence"], [rule])
 
     def test_invalid_transition_and_memory(self):
         for update, error in [({"event": {}}, "invalid_transition"), ({"memory": {}}, "invalid_memory"),

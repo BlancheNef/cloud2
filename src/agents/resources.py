@@ -1,4 +1,5 @@
 from src.invoke_llm import invoke_llm
+from src.agents.behavior import MIN_REPEATED_OUTCOMES
 
 
 RESOURCE_PROMPT = """
@@ -63,7 +64,7 @@ def decide_resources(
         if action in ("retain", "prewarm") and any(
             r["target"] == target and r["direction"] == "DECREASE" and
             r["matched"]["returns"] == r["matched"]["incomplete"] == 0 and
-            r["matched"]["no_return_in_window"] >= 2
+            r["matched"]["no_return_in_window"] >= MIN_REPEATED_OUTCOMES
             for r in (observation or {}).get("revisit_evidence", [])
         ):
             return {"action": "none", "target": "", "reason": "匹配的历史条件下重复观测到短时未返回，本轮跳过对该目标的调度"}

@@ -3,7 +3,7 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import URLError
 from src.orchestrator import run_online
-from src.revisits import learn, matching
+from src.revisits import InvalidHistory, learn, matching
 
 
 class InvalidRequest(ValueError):
@@ -140,10 +140,8 @@ class PredictHandler(BaseHTTPRequestHandler):
             if self.path == "/behavior":
                 try:
                     rules = learn(payload.get("sessions"), payload.get("revisit_window_seconds"))
-                except ValueError as error:
-                    if str(error).startswith("invalid "):
-                        raise InvalidRequest("invalid_behavior_input") from error
-                    raise
+                except InvalidHistory as error:
+                    raise InvalidRequest("invalid_behavior_input") from error
                 result = {"rules": rules}
             else:
                 result = handle_predict(payload)
