@@ -131,3 +131,7 @@ uv run --locked python -m unittest discover -s tests -v
 ```
 
 也可以运行 `make test`。接口测试覆盖 v2 双 Agent 输入、旧客户端和无效请求。归档测试使用模拟响应，覆盖请求与结果配对、异常响应体、上游 HTTP 错误、并发超时和关闭归档。上面的 `POST /predict` 示例会实际调用 DeepSeek，可用于验证 HTTP 入口和在线编排。[test_llm_archive.py](tests/test_llm_archive.py)
+
+## 多应用真机实验
+
+[客厅游戏夜](experiments/playnight/README.md) 记录了一段连续的角色使用轨迹。可以对照实际应用切换、逐条意图评分和 45 秒内的重访，查看场景解释与资源建议是否分别成立。实验开关默认关闭。

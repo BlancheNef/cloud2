@@ -55,7 +55,8 @@ def main():
         return {"id":row["id"],"app":row["payload"]["current"]["bundle"],"visit":row["visit"],
             "original":row["reply"],"replay":res,
             "original_score":outcomes([row],switches,end)[0],
-            "replay_score":outcomes([updated],switches,end)[0]}
+            "replay_score":outcomes([updated],switches,end)[0],
+            "same_delay_replay_score":outcomes([{**row,"reply":res}],switches,end)[0]}
     a.out.parent.mkdir(parents=True,exist_ok=True)
     existing=json.loads(a.out.read_text(encoding="utf-8")) if a.out.exists() else []
     done={r["id"] for r in existing}
