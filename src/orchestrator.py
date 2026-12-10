@@ -1,9 +1,14 @@
 from src.agents.resources import decide_resources
 from src.agents.scene import understand_scene
+from src.task_context import summarize_prefix
+import os
 
 
 def run_online(scene_context: dict, resource_state: dict) -> dict:
     """根据一次手机观测，返回场景判断和候选资源动作。"""
+    if "observation" in scene_context and os.environ.get("CLOUD2_TASK_CONTEXT") == "1":
+        observation = scene_context["observation"]
+        scene_context = dict(scene_context, observation={**observation, "recent_task_context": summarize_prefix(observation)})
     scene = understand_scene(scene_context)
 
     inputs = dict(resource_state)

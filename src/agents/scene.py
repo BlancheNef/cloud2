@@ -25,4 +25,13 @@ SCENE_PROMPT = """
 
 def understand_scene(observation: dict[str, object]) -> dict[str, object]:
     """根据一条已在手机端过滤的观测，推测用户场景。"""
-    return invoke_llm(SCENE_PROMPT, observation, agent="scene")
+    prompt = SCENE_PROMPT
+    if "recent_task_context" in observation.get("observation", {}):
+        prompt += """
+把 activity 用于可观察的当前操作，把 task 用于解释这串操作可能想办成的事情。
+当不同应用中的页面操作能服务于同一件事时，提出一个具体到活动层面的关联假设；
+当证据仅是两个应用先后出现时，把独立任务或走神保留为同样可能的解释。
+同一应用前后两次打开也可能目的不同。无法看到搜索词、内容或输入数值，不要补造主题。
+recent_task_context 只对连续可见的轨迹做聚合，当前页的最终时长仍未知。
+"""
+    return invoke_llm(prompt, observation, agent="scene")

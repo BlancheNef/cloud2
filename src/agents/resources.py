@@ -51,7 +51,16 @@ def decide_resources(
         inputs.update(observation=observation, memory=memory)
         if last_decision is not None:
             inputs["last_decision"] = last_decision
-    decision = invoke_llm(RESOURCE_PROMPT, inputs, agent="resources")
+    prompt = RESOURCE_PROMPT
+    if observation and "recent_task_context" in observation:
+        prompt += """
+本机短时保留的租期是45秒。只有存在接下来这个窗口内回到目标的线索时才建议 retain。
+同一件事可能用时数分钟并经过多个应用。任务上的关联不能单独支持短时回切。
+观察已离开多久、当前应用内是否继续深入，并结合已完成的快速往返或匹配的历史规则。
+observed_seconds_since_last_exit 只统计已结束页面，计时短也不能证明马上会返回。
+不要用 prewarm 代替缺少证据的 retain。若证据只支持最终可能回来，可以选择 none。
+"""
+    decision = invoke_llm(prompt, inputs, agent="resources")
 
     action = decision.get("action")
     target = decision.get("target")
