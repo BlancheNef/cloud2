@@ -39,6 +39,12 @@ def handle_predict(payload: dict) -> dict:
                 and type(memory.get("available_mib")) is int and 0 <= memory["available_mib"] <= memory["total_mib"]
                 and type(memory.get("available_pct")) in (float, int) and 0 <= memory["available_pct"] <= 100):
             raise InvalidRequest("invalid_memory")
+        if "reclaim" in memory:
+            w = memory["reclaim"]
+            fields = {"window_ms", "direct_scan_pages", "file_refault_pages"}
+            if not (isinstance(w, dict) and set(w) == fields and
+                    all(type(w[k]) is int and w[k] >= 0 for k in fields) and w["window_ms"] > 0):
+                raise InvalidRequest("invalid_memory")
         for key in ("recently_visible", "installed"):
             if not isinstance(payload[key], list) or not all(isinstance(a, str) and a for a in payload[key]):
                 raise InvalidRequest("invalid_app_list", field=key)

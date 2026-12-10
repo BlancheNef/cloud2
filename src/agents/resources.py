@@ -5,11 +5,10 @@ from src.agents.behavior import MIN_REPEATED_OUTCOMES
 RESOURCE_PROMPT = """
 你负责为手机选择一次资源调度动作。输入中的 scene 是对用户行为的推测。
 有 observation 时，以 event 确定本次触发点，结合 trajectory 和 current 判断先前的任务是否仍相关。
-memory 描述整机内存余量。候选应用的驻留状态和内存成本需要独立证据。
 last_decision 中 not_executed 表示上次只给出了建议。候选列表只限定目标，可选择 none。
 即使候选刚离开或曾长时间停留，也要说明它和当前任务的具体关联。应用内换页本身没有跨应用返回的含义。
 若有 revisit_evidence，可比较相同切换与对照的短时返回次数；条件更具体的页面证据优先。
-历史规律与当前线索冲突时可选择 none。不要由整机内存余量推断目标进程驻留或一定能节省的时延。
+历史规律与当前线索冲突时可选择 none。不要声称已证实目标进程驻留或一定能节省启动时延。
 
 可以选择以下动作：
 - retain：短时保留一个近期离开的应用，目标从 retain_candidates 中选。
@@ -45,13 +44,20 @@ def decide_resources(
         "retain_candidates": retain_candidates,
         "prewarm_candidates": prewarm_candidates,
     }
-    if observation is None:
-        inputs["available_memory_mib"] = available_memory_mib
-    else:
-        inputs.update(observation=observation, memory=memory)
+    # Old clients and archived requests have capacity estimates only.
+    # Keep those wire fields readable without treating them as evidence of pressure.
+    if observation is not None:
+        inputs.update(observation=observation)
         if last_decision is not None:
             inputs["last_decision"] = last_decision
     prompt = RESOURCE_PROMPT
+    if memory and "reclaim" in memory:
+        inputs["memory"] = {"reclaim": memory["reclaim"]}
+        prompt += """
+memory.reclaim 若存在，描述全系统在 window_ms 内因直接回收而扫描的页数 direct_scan_pages，以及淘汰后再次访问的文件页数 file_refault_pages。
+用实际窗口长度解读计数。它们只能佐证回收活动，不能量化阻塞、认定抖动、确定某 App 在内存中或估算其保留成本。
+窗口内两个零只表示未观察到这两类事件。
+"""
     if observation and "recent_task_context" in observation:
         prompt += """
 本机短时保留的租期是45秒。只有存在接下来这个窗口内回到目标的线索时才建议 retain。

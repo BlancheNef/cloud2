@@ -109,11 +109,11 @@ $result | ConvertTo-Json -Depth 6
 | 在线 Agent | 接收的输入 | 在知乎返回首页时如何使用 |
 | --- | --- | --- |
 | Agent 1 · 场景理解 | `observation` | 读取“知乎正文 → 计算器 → 知乎正文 → 知乎首页”的先后顺序。本次事件是最后一次应用内换页，可据此推测当前任务和下一步活动。 |
-| Agent 2 · 资源决策 | 相同的 `observation`、Agent 1 本次输出的 `scene`、`memory`、`retain_candidates`、`prewarm_candidates`，以及可选的 `last_decision` | 核对用户离开计算器后又在知乎停留了 15.621 秒，并已返回首页。结合整机余量和上一条建议的执行状态，判断此时保留计算器是否仍有价值。 |
+| Agent 2 · 资源决策 | 相同的 `observation`、Agent 1 本次输出的 `scene`、`memory`、`retain_candidates`、`prewarm_candidates`，以及可选的 `last_decision` | 核对用户离开计算器后又在知乎停留了 15.621 秒，并已返回首页。结合近期回收活动（如有）和上一条建议的执行状态，判断此时保留计算器是否仍有价值。 |
 
 候选应用继续由服务端构造。从 `installed` 排除当前前台包得到 `prewarm_candidates`，再从 `recently_visible` 中筛出属于该集合的包作为 `retain_candidates`。在这个例子里，唯一可保留的候选是计算器。`last_decision.for_visit_id = 3` 表示上次建议针对切回知乎正文的那一段，`execution_status = "not_executed"` 表示该建议只被记录。首次请求可以省略 `last_decision`。
 
-资源 Agent 接收的 `memory` 含 `total_mib`、`available_mib` 和 `available_pct`。手机用同一次系统采样提供这三个值，占比为 `100 × MemAvailable / MemTotal`。例如总内存 11438 MiB、估计可用 1763 MiB、可用占比 15.4% 描述的是一份独立的整机快照。候选 App 的实际驻留状态和保留代价仍需进程级观测。Agent 3 继续通过离线行为归纳入口运行。
+v2 请求仍带有旧容量字段以兼容已部署的服务。这些字段以及 v1 的 `available_memory_mib` 均不会传给新版模型。Agent 2 收到的是 `memory.reclaim`，含实测时间窗 `window_ms`、直接回收扫描的页数 `direct_scan_pages` 和被淘汰后再次访问的文件页数 `file_refault_pages`。旧请求或采样失败时，省略模型输入中的整个 `memory`，仅依据行为及其他已有证据决策。这些都是整机信息，目标进程是否存活、其驻留成本和实际启动收益仍需独立观测。Agent 1 不接收这些数据。
 
 ## 查看模型调用归档
 

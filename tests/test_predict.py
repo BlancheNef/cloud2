@@ -55,12 +55,23 @@ class PredictTest(unittest.TestCase):
         self.assertEqual(self.resource.call_args.args[1], {
             "scene": {"task": "阅读"}, "foreground": "demo.reader", "observation": obs,
             "retain_candidates": ["demo.calc"], "prewarm_candidates": ["demo.calc", "demo.camera"],
-            "memory": p["memory"], "last_decision": p["last_decision"],
+            "last_decision": p["last_decision"],
         })
 
     def test_first_decision_optional(self):
         self.assertEqual(self.post(self.v2())[0], 200)
         self.assertNotIn("last_decision", self.resource.call_args.args[1])
+
+    def test_reclaim_window_only_reaches_resources(self):
+        p = self.v2()
+        window = {"window_ms": 9021, "direct_scan_pages": 0, "file_refault_pages": 29}
+        p["memory"]["reclaim"] = window
+        self.assertEqual(self.post(p)[0], 200)
+        self.assertEqual(self.resource.call_args.args[1]["memory"], {"reclaim": window})
+        self.assertNotIn("memory", self.scene.call_args.args[1])
+        for patch_ in ({"window_ms": 0}, {"direct_scan_pages": -1}, {"file_refault_pages": False}):
+            p["memory"]["reclaim"] = window | patch_
+            self.assertEqual(self.post(p), (400, {"error": "invalid_memory"}))
 
     def test_offline_route_and_online_evidence_for_both_agents(self):
         self.assertEqual(self.post({}, "/behavior"), (400, {"error": "invalid_behavior_input"}))
@@ -89,5 +100,6 @@ class PredictTest(unittest.TestCase):
         status, result = self.post({"foreground": "demo.reader", "recently_visible": ["demo.calc"],
                                     "available_memory_mib": 2531, "installed": ["demo.calc"]})
         self.assertEqual((status, result["intent"]), (200, "阅读"))
-        self.assertEqual(self.resource.call_args.args[1]["available_memory_mib"], 2531)
+        self.assertNotIn("memory", self.resource.call_args.args[1])
+        self.assertNotIn("available_memory_mib", self.resource.call_args.args[1])
         self.assertNotIn("observation", self.resource.call_args.args[1])
