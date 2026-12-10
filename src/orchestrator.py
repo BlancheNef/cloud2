@@ -1,6 +1,7 @@
 from src.agents.resources import decide_resources
 from src.agents.scene import understand_scene
 from src.task_context import summarize_prefix
+from src.action_sequence import action_sequence
 import os
 
 
@@ -9,6 +10,9 @@ def run_online(scene_context: dict, resource_state: dict) -> dict:
     if "observation" in scene_context and os.environ.get("CLOUD2_TASK_CONTEXT") == "1":
         observation = scene_context["observation"]
         scene_context = dict(scene_context, observation={**observation, "recent_task_context": summarize_prefix(observation)})
+    if "observation" in scene_context and os.environ.get("CLOUD2_ACTION_SEQUENCE") == "1":
+        observation = scene_context["observation"]
+        scene_context = dict(scene_context, observation={**observation, "observed_action_sequence": action_sequence(observation)})
     scene = understand_scene(scene_context)
 
     inputs = dict(resource_state)

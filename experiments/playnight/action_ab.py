@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from src.agents.scene import understand_scene
 from src.agents.resources import decide_resources
-from .action_sequence import action_sequence
+from src.action_sequence import action_sequence
 from .evaluate import parse
 from .full_replay import lines, append
 
@@ -71,7 +71,7 @@ def run(trial, prior, output):
     output.mkdir(exist_ok=True,parents=True)
     fingerprint=hashlib.sha256()
     for f in (trial/"actual.log",*sorted((prior/"calls").glob("*.jsonl")),Path(__file__),
-              Path(__file__).with_name("action_sequence.py")):
+              Path(__file__).resolve().parents[2] / "src/action_sequence.py"):
         fingerprint.update(f.read_bytes())
     manifest={"input_and_code_sha256":fingerprint.hexdigest(),"model":os.environ["DEEPSEEK_API_MODEL"],
               "focus":list(FOCUS),"pairs":len(jobs)//2,"focus_replicates":5}

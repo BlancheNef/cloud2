@@ -7,20 +7,20 @@ from pathlib import Path
 from statistics import median
 
 from .evaluate import outcomes, parse
-from .full_replay import lines
+from .full_replay import lines, reference
 from .operator import APPS
 from .trajectory import NAMES
 
 
-def report(trial, output, start, duration, checkpoints, destination):
+def report(trial, output, start, duration, checkpoints, destination, *, allow_partial_grades=False):
     rows, switches, _ = parse((trial/"actual.log").read_text(encoding="utf-8"))
     end = start + duration
     switches = [(t,b) for t,b in switches if start <= t < end]
     rows = [r for r in rows if start <= r["at"] < end]
     runs = {r["id"]:r for r in lines(output/"results.jsonl")}
-    grades = {r["id"]:r for r in lines(output/"grades.jsonl")}
+    grades = {r["id"]:r for r in lines(output/"grades.jsonl")} if (output/"grades.jsonl").exists() else {}
     expected = {r["id"] for r in rows}
-    if expected != runs.keys() or expected != grades.keys():
+    if expected != runs.keys() or not grades.keys() <= expected or (not allow_partial_grades and expected != grades.keys()):
         raise ValueError("replay or grading is incomplete")
     names = {spec[0]:NAMES[k] for k,spec in APPS.items()}
     def name(b):
@@ -28,7 +28,7 @@ def report(trial, output, start, duration, checkpoints, destination):
     records = []
     for r in rows:
         i = r["id"]
-        new, g = runs[i], grades[i]
+        new, g = runs[i], grades.get(i, {"role":reference(r, start)})
         def verdict(reply, elapsed):
             return outcomes([dict(r, reply=reply, elapsed=elapsed)],switches,end)[0]["verdict"]
         payload = r["payload"]
@@ -48,7 +48,7 @@ def report(trial, output, start, duration, checkpoints, destination):
                             original_overclaim=g.get("original",{}).get("overclaim"),
                             latest_overclaim=g.get("latest",{}).get("overclaim")))
     def aggregate(records):
-        judged = [x for x in records if x["role"]]
+        judged = [x for x in records if x["role"] and x["latest_goal"] is not None]
         return dict(count=len(records),earlier=sum(x["earlier_count"]>0 for x in records),judged=len(judged),
                     observed_retain_opportunities=sum(x["observed_retain_opportunity"] for x in records),
                     windows={k:dict(Counter(r[k] for r in records)) for k in

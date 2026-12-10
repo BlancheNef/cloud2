@@ -1,7 +1,10 @@
 import copy
+import os
 import unittest
+from unittest.mock import patch
 
-from experiments.playnight.action_sequence import action_sequence
+from src.action_sequence import action_sequence
+from src.orchestrator import run_online
 
 
 def visit(i, bundle, duration=1000, entry="app_changed"):
@@ -10,6 +13,20 @@ def visit(i, bundle, duration=1000, entry="app_changed"):
 
 
 class ActionSequenceTest(unittest.TestCase):
+    def test_online_agents_share_sequence_only_when_enabled(self):
+        obs=dict(trajectory=[visit(1,"a")],current=dict(visit_id=2,bundle="b"),
+                 event={"type":"app_changed"})
+        for flag in ("0","1"):
+            with self.subTest(flag=flag), patch.dict(os.environ,{"CLOUD2_ACTION_SEQUENCE":flag,
+                    "CLOUD2_TASK_CONTEXT":"0"}), patch("src.orchestrator.understand_scene",
+                    return_value={"task":"unknown"}) as scene, patch("src.orchestrator.decide_resources",
+                    return_value=dict(action="none",target="",reason="test")) as resources:
+                run_online({"observation":obs},{})
+                sent=scene.call_args.args[0]["observation"]
+                self.assertEqual(sent,resources.call_args.kwargs["observation"])
+                self.assertEqual("observed_action_sequence" in sent,flag=="1")
+                self.assertNotIn("observed_action_sequence",obs)
+
     def test_return_observed_but_purpose_unknown(self):
         last=visit(8,"notes",25364)
         last["page"]={"visible_control_ids":["notes_list","createNote","searchComponent"]}
