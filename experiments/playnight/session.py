@@ -62,9 +62,14 @@ def look(app, direction):
 
 def search(app, query, pattern):
     ids=current_ids(app)
-    if not any(t in ("TextInput","TextArea","SearchField") for _,t in ids):
+    def named_field(pairs):
+        return any(t in ("TextInput","TextArea","SearchField","Search") and "search" in i.lower() for i,t in pairs)
+    if not named_field(ids):
         if not perform(app,"tap",pattern):return
         time.sleep(2)
+        ids=current_ids(app)
+        if not named_field(ids) and not any(t=="TextInput" and not i for i,t in ids):
+            append("skip",app=app,action="search",error="no verified search input");return
     if not perform(app,"input",query):return
     time.sleep(1)
     perform(app,"key","2054")
@@ -83,7 +88,7 @@ def calculate(expr):
         time.sleep(.22)
 
 
-SEARCH = r"(?i)(?:.*(?:search_bar|searchBar|search_box|searchBox|search_input|searchInput|search_layout|searchLayout|search_container|searchContainer|home_search|searchView|searchEntry|search_text|searchText|search_icon|searchIcon).*|@TextInput)"
+SEARCH = r"(?i).*(?:search_bar|searchBar|search_box|searchBox|search_input|searchInput|search_layout|searchLayout|search_container|searchContainer|home_search|searchView|searchEntry|search_text|searchText|search_icon|searchIcon).*"
 def native(app, query):
     search(app,query,SEARCH)
 
@@ -142,11 +147,14 @@ def main():
         if wait>0:time.sleep(wait)
     for i,(minute,app,intent,tag) in enumerate(PLAN[2:],2):
         if app!="end" and time.time()>=start+60*PLAN[i+1][0]:continue
+        elapsed=time.time()-start
         until(60*minute)
-        append("chapter",app=app,intent=intent,tag=tag,minute=minute)
+        if elapsed<=60*minute+3:
+            append("chapter",app=app,intent=intent,tag=tag,minute=minute)
         if app=="end":break
-        perform(app,"open",reason=intent)
+        if elapsed<=60*minute+3:perform(app,"open",reason=intent)
         for offset,fn in actions(tag,app):
+            if elapsed>minute*60+offset+3:continue
             until(minute*60+offset)
             try:fn()
             except (ValueError,IndexError,KeyError,OSError) as exc:append("skip",app=app,error=str(exc)[:100])

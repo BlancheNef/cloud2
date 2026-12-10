@@ -33,5 +33,9 @@ def understand_scene(observation: dict[str, object]) -> dict[str, object]:
 当证据仅是两个应用先后出现时，把独立任务或走神保留为同样可能的解释。
 同一应用前后两次打开也可能目的不同。无法看到搜索词、内容或输入数值，不要补造主题。
 recent_task_context 只对连续可见的轨迹做聚合，当前页的最终时长仍未知。
+不要用应用切换清单代替目的。如果用户从某个具体操作进入另一种工具，可用一句条件假设
+解释这个工具能补上原任务的哪一步，并说明什么后续行为会削弱这个解释。若新页面只有
+启动外壳，或系统浮层挡住操作，请直说当前证据无法区分。next_activity 优先写一个
+可核对的近期活动，不要罗列页面上所有可点的控件。
 """
     return invoke_llm(prompt, observation, agent="scene")

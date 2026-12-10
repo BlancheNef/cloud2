@@ -92,6 +92,9 @@ def run(app, action, param="", idx=0):
         gestures={"up":"swipe 670 2010 648 961 650","short":"swipe 644 1775 651 1340 560","down":"swipe 654 980 662 1925 605"}
         gesture(gestures[param]); return "swipe"
     if action=="input":
+        if any(re.search(r"password|captcha|phone.?number|sms[_-]|one.?key.?login|authcode", n["ID"], re.I)
+               for n in s["controls"] or []):
+            raise ValueError("account input surface")
         if not any(n["Type"] in ("TextInput","TextArea","RichEditor","SearchField","Search","Web") for n in s["controls"] or []):
             raise ValueError("no input structure")
         gesture("text "+shlex.quote(param));return "entered"
@@ -100,6 +103,8 @@ def run(app, action, param="", idx=0):
 
 
 def perform(app, action, param="", idx=0, reason=""):
+    if (LOCAL/"manual.pause").exists():
+        append("skip",app=app,action=action,error="operator paused for user");return False
     append("attempt",app=app,action=action,param=param,index=idx,reason=reason)
     try:
         outcome=run(app,action,param,idx)
