@@ -26,6 +26,16 @@ SCENE_PROMPT = """
 def understand_scene(observation: dict[str, object]) -> dict[str, object]:
     """根据一条已在手机端过滤的观测，推测用户场景。"""
     prompt = SCENE_PROMPT
+    obs = observation.get("observation", {})
+    if (obs.get("current", {}).get("page", {}).get("structure") or
+            any("sample_errors" in v.get("activity", {}) for v in obs.get("trajectory", []))):
+        prompt += "\npage.structure 统计可见控件及可点击、可滚动节点数，控件出现不代表实际操作。sample_errors 是观测区间内失败的采样次数，不可把受遮挡的时长理解为连续操作。\n"
+    if observation.get("observation", {}).get("earlier_visits"):
+        prompt += """
+earlier_visits 是这次观测会话中按应用挑出的较早页面，ended_ago_ms 表示它结束距今多久，各条之间可以有许多被省略的事件。
+它们可以提示用户回来查证、继续工作或另开任务。不要据此推断用户一定写过或读过某段内容。
+前一应用是当时观测的前台。页面结构与控件数量表示可用操作，不能证明点击、输入或保存。
+"""
     if "recent_task_context" in observation.get("observation", {}):
         prompt += """
 把 activity 用于可观察的当前操作，把 task 用于解释这串操作可能想办成的事情。

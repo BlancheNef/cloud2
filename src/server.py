@@ -26,6 +26,8 @@ def handle_predict(payload: dict) -> dict:
     if version == 2:
         observation = {key: payload[key] for key in ("event", "trajectory", "current")}
         validate_observation(observation)
+        if "earlier_visits" in payload:
+            observation["earlier_visits"] = validate_earlier_visits(payload["earlier_visits"], observation)
         if "behavior_rules" in payload:
             try:
                 matches = matching(payload["behavior_rules"], observation)
@@ -84,6 +86,64 @@ def handle_predict(payload: dict) -> dict:
     return run_online(scene_context, resource_state)
 
 
+def validate_earlier_visits(visits, observation):
+    # These are selected older observations, never a continuous transition chain.
+    minimum_recent_id = observation["trajectory"][0]["visit_id"]
+    apps = {observation["current"]["bundle"], observation["trajectory"][-1]["bundle"]}
+    prev = 0
+    if not isinstance(visits, list) or len(visits) > 6:
+        raise InvalidRequest("invalid_earlier_visits")
+    for v in visits:
+        if not (isinstance(v, dict) and type(v.get("visit_id")) is int
+                and prev < v["visit_id"] < minimum_recent_id
+                and isinstance(v.get("bundle"), str) and v["bundle"] in apps
+                and isinstance(v.get("previous_observed_bundle", ""), str)
+                and type(v.get("ended_ago_ms")) is int and v["ended_ago_ms"] >= 0):
+            raise InvalidRequest("invalid_earlier_visits")
+        prev = v["visit_id"]
+        allowed = {"visit_id", "bundle", "page", "previous_observed_bundle", "ended_ago_ms",
+                   "entered_by", "left_by", "observed_duration_ms", "activity"}
+        if (not valid_summary(v) or v.keys() - allowed
+                or v["activity"].keys() - {"list_moved_frames", "items_changed_frames", "sample_errors"}
+                or not valid_earlier_page(v.get("page", {}))):
+            raise InvalidRequest("invalid_earlier_visits")
+    return visits
+
+
+def valid_earlier_page(page):
+    if not isinstance(page, dict) or page.keys() - {"path", "containers", "visible_control_ids", "structure"}:
+        return False
+    if not isinstance(page.get("path", ""), str):
+        return False
+    for key in ("containers", "visible_control_ids"):
+        values = page.get(key, [])
+        if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+            return False
+    if "structure" not in page:
+        return True
+    s = page["structure"]
+    if not isinstance(s, dict) or s.keys() != {"nodes", "clickable_nodes", "scrollable_nodes", "type_counts"}:
+        return False
+    if any(type(s[k]) is not int or not 0 <= s[k] <= s["nodes"]
+           for k in ("nodes", "clickable_nodes", "scrollable_nodes")):
+        return False
+    counts = s["type_counts"]
+    return (isinstance(counts, dict) and all(type(n) is int and n >= 0 for n in counts.values())
+            and sum(counts.values()) == s["nodes"])
+
+
+def valid_summary(visit):
+    activity = visit.get("activity")
+    return (visit.get("entered_by") in ("observation_started", "app_changed", "page_changed")
+            and visit.get("left_by") in ("app_changed", "page_changed")
+            and type(visit.get("observed_duration_ms")) is int and visit["observed_duration_ms"] >= 0
+            and isinstance(activity, dict)
+            and ("sample_errors" not in activity or
+                 type(activity["sample_errors"]) is int and activity["sample_errors"] >= 0)
+            and all(type(activity.get(k)) is int and activity[k] >= 0
+                    for k in ("list_moved_frames", "items_changed_frames")))
+
+
 def validate_observation(observation):
     event, visits, current = (observation[k] for k in ("event", "trajectory", "current"))
     if not isinstance(visits, list) or not visits or not isinstance(event, dict):
@@ -96,13 +156,7 @@ def validate_observation(observation):
             raise InvalidRequest("invalid_visit")
         previous_id = visit["visit_id"]
     for visit in visits:
-        activity = visit.get("activity")
-        if not (visit.get("entered_by") in ("observation_started", "app_changed", "page_changed")
-                and visit.get("left_by") in ("app_changed", "page_changed")
-                and type(visit.get("observed_duration_ms")) is int and visit["observed_duration_ms"] >= 0
-                and isinstance(activity, dict)
-                and all(type(activity.get(k)) is int and activity[k] >= 0
-                        for k in ("list_moved_frames", "items_changed_frames"))):
+        if not valid_summary(visit):
             raise InvalidRequest("invalid_visit_summary")
     last = visits[-1]
     if (type(event.get("from_visit_id")) is not int or event["from_visit_id"] != last["visit_id"]

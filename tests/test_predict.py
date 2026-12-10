@@ -62,6 +62,20 @@ class PredictTest(unittest.TestCase):
         self.assertEqual(self.post(self.v2())[0], 200)
         self.assertNotIn("last_decision", self.resource.call_args.args[1])
 
+    def test_selected_earlier_visits(self):
+        p = self.v2()
+        v = dict(p["trajectory"][0], visit_id=1, ended_ago_ms=80000,
+                 page={"structure": {"nodes": 2, "clickable_nodes": 1, "scrollable_nodes": 0,
+                                     "type_counts": {"RichEditor": 1, "other": 1}}})
+        p["earlier_visits"] = [v]
+        self.assertEqual(self.post(p)[0], 200)
+        for agent in (self.scene, self.resource):
+            self.assertEqual(agent.call_args.args[1]["observation"]["earlier_visits"], [v])
+        for invalid in (dict(v, visit_id=3), dict(v, bundle="unrelated.app"), dict(v, ended_ago_ms=-1),
+                        dict(v, page={"text": "omitted"}), dict(v, activity=dict(v["activity"], sample_errors=-1))):
+            self.assertEqual(self.post(dict(p, earlier_visits=[invalid])),
+                             (400, {"error":"invalid_earlier_visits"}))
+
     def test_reclaim_window_only_reaches_resources(self):
         p = self.v2()
         window = {"window_ms": 9021, "direct_scan_pages": 0, "file_refault_pages": 29}

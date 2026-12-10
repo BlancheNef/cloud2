@@ -51,6 +51,8 @@ def decide_resources(
         if last_decision is not None:
             inputs["last_decision"] = last_decision
     prompt = RESOURCE_PROMPT
+    if observation and observation.get("earlier_visits"):
+        prompt += "\nearlier_visits 只挑选较早的相关页面，不代表完整频率；过去访问过同类页面不能证明本次会在短时间内回切。\n"
     if memory and "reclaim" in memory:
         inputs["memory"] = {"reclaim": memory["reclaim"]}
         prompt += """

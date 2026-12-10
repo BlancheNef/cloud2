@@ -134,4 +134,6 @@ uv run --locked python -m unittest discover -s tests -v
 
 ## 多应用真机实验
 
+v2 支持手机在请求顶层附带 `earlier_visits`。通过校验后，场景和资源 Agent 都在 `observation.earlier_visits` 看到相同的较早页面；这些页面不参与近期连续停留计算，不能用来推断习惯频率。每条记录的 `visit_id` 必须早于最近轨迹，`ended_ago_ms` 表示距该页面结束的时间。当次页面的 `page.structure` 和已结束页面的 `activity.sample_errors` 都是可选字段。旧端缺测时不补零。
+
 [客厅游戏夜](experiments/playnight/README.md) 记录了一段连续的角色使用轨迹。可以对照实际应用切换、逐条意图评分和 45 秒内的重访，查看场景解释与资源建议是否分别成立。实验开关默认关闭。
