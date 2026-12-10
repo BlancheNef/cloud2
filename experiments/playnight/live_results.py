@@ -44,6 +44,23 @@ def report(folder, start, duration):
                          l[:1].isdigit() and start<=seconds(l.split()[0])<start+duration),
                successful_gestures=sum(x["event"]=="success" and x.get("action") in ("input","key","tap","scroll")
                                        and wall<=x["at"]<wall+duration for x in ledger))
+    # Join the role operator's *actual* launch to the observed transition. IDs
+    # from an earlier session are never meaningful on a different phone trace.
+    lookups=[]
+    for lookup in (l for l in ledger if l["event"]=="lookup"):
+        outing={"source":NAMES[lookup["back"]],"destination":NAMES[lookup["app"]]}
+        def find(app,at):
+            return next((r for r in rows if -1<=r["at"]-at<=15 and
+                         r.get("payload",{}).get("event",{}).get("type")=="app_changed" and
+                         r["payload"]["current"]["bundle"]==APPS[app][0]),None)
+        back=next((l for l in ledger if l["at"]>=lookup["at"] and l["event"]=="attempt" and
+                   l["at"]<lookup["at"]+65 and l.get("app")==lookup["back"] and l.get("action")=="open"),None)
+        for direction,app,launch in (("out",lookup["app"],lookup),("back",lookup["back"],back)):
+            r=find(app,start+launch["at"]-wall) if launch else None
+            outing[direction]=r["id"] if r else None
+            outing[direction+"_window"]=scored.get(r["id"],{}).get("verdict","missing_reply") if r else None
+        lookups.append(outing)
+    stats["short_lookups"]=lookups
     if public:
         with (folder/"live-checkpoints.csv").open("w",encoding="utf-8-sig",newline="") as f:
             w=csv.DictWriter(f,fieldnames=public[0]);w.writeheader();w.writerows(public)
