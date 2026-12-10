@@ -10,8 +10,8 @@ import time
 from pathlib import Path
 from urllib.parse import quote
 
-REMOTE = "/data/local/tmp/playnight-1210"
-LOCAL = Path(__file__).resolve().parents[2] / "llm-archive/playnight-1210"
+REMOTE = os.environ.get("PLAYNIGHT_PHONE_DIR", "/data/local/tmp/playnight-1210")
+LOCAL = Path(os.environ.get("PLAYNIGHT_LOCAL_DIR", Path(__file__).resolve().parents[2] / "llm-archive/playnight-1210"))
 APPS = {
     "used": ("com.taobao.idlefish4ohos", "EntryAbility"),
     "jd": ("com.jd.hm.mall", "EntryAbility"),

@@ -24,9 +24,10 @@ def parse(log):
             switches.append((seconds(m[1]),m[3]))
         if m:=REQUEST.match(line):
             pending=int(m[2]); rows[pending]={"id":pending,"at":seconds(m[1]),"visit":int(m[3])}
-        elif line.startswith('{"schema_version"'):
+        elif line.startswith("{") and pending is not None:
             p=json.loads(line)
-            if pending in rows and rows[pending]["visit"]==p["current"]["visit_id"]:
+            if (isinstance(p,dict) and p.get("schema_version")==2 and pending in rows
+                    and rows[pending]["visit"]==p.get("current",{}).get("visit_id")):
                 rows[pending]["payload"]=p
             pending=None
         if m:=RESULT.match(line):
