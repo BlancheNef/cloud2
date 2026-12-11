@@ -30,13 +30,16 @@ def decide_resources(
     observation: dict | None = None,
     memory: dict | None = None,
     last_decision: dict | None = None,
+    feedback_window_ms: int | None = None,
+    prior_resource: dict | None = None,
 ) -> dict[str, object]:
 
     prewarm_candidates = [app for app in installed if app != foreground]
     retain_candidates = [app for app in recently_visible if app in prewarm_candidates]
 
     if not prewarm_candidates:
-        return {"action": "none", "target": "", "reason": "没有可调度的候选应用"}
+        return {"action": "none", "target": "", "reason": "没有可调度的候选应用",
+                **({"considered_target": ""} if feedback_window_ms else {})}
 
     inputs = {
         "scene": scene,
@@ -68,6 +71,16 @@ memory.reclaim 若存在，描述全系统在 window_ms 内因直接回收而扫
 observed_seconds_since_last_exit 只统计已结束页面，计时短也不能证明马上会返回。
 不要用 prewarm 代替缺少证据的 retain。若证据只支持最终可能回来，可以选择 none。
 """
+    if feedback_window_ms:
+        inputs["feedback_window_ms"] = feedback_window_ms
+        if prior_resource is not None:
+            inputs["prior_resource"] = prior_resource
+        prompt += """
+增加字符串 considered_target。执行建议为 retain 或 prewarm 时填 target。选择 none 时，若实际权衡过一个具体保留对象，从 retain_candidates 填它并说明放弃的理由；没有明确对象就填空串。none 是不采取动作，不表示断言目标不会回来。
+prior_resource 属于旧预测的方向和时间窗，时间相对旧回包。returned_in_window 表示观察到该目标返回；若旧 action 是 none，则当时跳过了一次准备机会。before_reply 是建议到达过晚，pending 尚未到期，unknown_gap 表示采样不完整，not_observed_in_window 表示窗口内未观察到。no_target 无具体目标可核对。旧建议均未执行。
+现在请对新的后台目标和新窗口重新判断。一次 A→B→A 可以证实回到 A，不能单独证明还要回 B。若目标可能很快返回，指出当下支持它的观测；既往漏保不应自动提高保留倾向。
+observed_candidate_return 是手机在旧窗口中实际观测到返回的首个可保留对象，可能与旧 considered_target 不同。若旧建议没有准备它，可识别该方向的机会；没有此字段不证明没有机会。先区分旧目标与实际返回者，再独立判断当前目标。
+"""
     decision = invoke_llm(prompt, inputs, agent="resources")
 
     action = decision.get("action")
@@ -75,7 +88,9 @@ observed_seconds_since_last_exit 只统计已结束页面，计时短也不能�
     reason = decision.get("reason")
     if isinstance(reason, str) and reason.strip():
         if action == "none":
-            return {"action": "none", "target": "", "reason": reason}
+            considered = decision.get("considered_target")
+            return {"action": "none", "target": "", "reason": reason,
+                    **({"considered_target": considered if considered in retain_candidates else ""} if feedback_window_ms else {})}
         # A relative decrease alone does not imply no chance of return. Veto a
         # proposed target only when every matched outcome was observed and missed.
         if action in ("retain", "prewarm") and any(
@@ -84,7 +99,8 @@ observed_seconds_since_last_exit 只统计已结束页面，计时短也不能�
             r["matched"]["no_return_in_window"] >= MIN_REPEATED_OUTCOMES
             for r in (observation or {}).get("revisit_evidence", [])
         ):
-            return {"action": "none", "target": "", "reason": "匹配的历史条件下重复观测到短时未返回，本轮跳过对该目标的调度"}
+            return {"action": "none", "target": "", "reason": "匹配的历史条件下重复观测到短时未返回，本轮跳过对该目标的调度",
+                    **({"considered_target": target if target in retain_candidates else ""} if feedback_window_ms else {})}
         if action == "retain" and target in retain_candidates:
             return {"action": action, "target": target, "reason": reason}
         if action == "prewarm" and target in prewarm_candidates:

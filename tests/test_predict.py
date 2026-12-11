@@ -62,6 +62,52 @@ class PredictTest(unittest.TestCase):
         self.assertEqual(self.post(self.v2())[0], 200)
         self.assertNotIn("last_decision", self.resource.call_args.args[1])
 
+    def test_loop_feedback_routes_evidence_without_reversing_target(self):
+        p = self.v2()
+        p["event"]["type"] = p["trajectory"][-1]["left_by"] = "app_changed"
+        p["trajectory"][-1]["bundle"] = "demo.notes"
+        p["current"]["bundle"] = "demo.calc"
+        p["feedback_window_ms"] = 45000
+        p["recently_visible"] = p["installed"] = ["demo.notes","demo.calc"]
+        scene = {"task":"核算","alternative":"查阅","check_next":"切回计算器或进入编辑器"}
+        p["prediction_feedback"] = dict(for_visit_id=3,scene=scene,resource=dict(
+            action="none",considered_target="demo.calc",reason="可能编辑",
+            window_ms=45000,elapsed_since_reply_ms=22000,return_offset_ms=21000,outcome="returned_in_window",
+            observed_candidate_return={"bundle":"demo.calc","after_reply_ms":21000}))
+        self.scene.return_value = scene
+        self.resource.return_value = dict(action="none",target="",reason="未观察到再次切回的线索",considered_target="demo.notes")
+        status,reply=self.post(p)
+        self.assertEqual((status,reply["action"],reply["target"],reply["considered_target"]),(200,"none","","demo.notes"))
+        s=self.scene.call_args.args[1]
+        self.assertEqual(s["observation"]["prior_scene"]["check_next"],scene["check_next"])
+        self.assertNotIn("returned_in_window",json.dumps(s))
+        self.assertNotIn("considered_target",json.dumps(s))
+        self.assertNotIn("observed_candidate_return",json.dumps(s))
+        res=self.resource.call_args.args[1]
+        self.assertEqual(res["scene"],scene)
+        self.assertEqual(res["prior_resource"]["considered_target"],"demo.calc")
+        self.assertEqual(res["prior_resource"]["observed_candidate_return"]["bundle"],"demo.calc")
+        self.assertEqual(res["retain_candidates"],["demo.notes"])
+        self.assertEqual(res["prior_resource"]["foreground_at_prediction"],"demo.notes")
+        self.resource.return_value["considered_target"]="demo.calc"
+        self.assertEqual(self.post(p)[1]["considered_target"],"")
+
+        self.scene.reset_mock()
+        r=p["prediction_feedback"]["resource"]
+        for fields in (dict(return_offset_ms=99999),dict(outcome="pending"),dict(outcome="no_target"),
+                       dict(considered_target="demo.notes"),dict(window_ms=True),dict(extra="unexpected"),
+                       dict(observed_candidate_return={"bundle":"demo.notes","after_reply_ms":21000}),
+                       dict(observed_candidate_return={"bundle":"demo.calc","after_reply_ms":22001})):
+            bad=dict(p,prediction_feedback={**p["prediction_feedback"],"resource":r|fields})
+            self.assertEqual(self.post(bad),(400,{"error":"invalid_prediction_feedback"}))
+        self.assertEqual(self.post(dict(p,prediction_feedback=p["prediction_feedback"]|{"for_visit_id":4}))[0],400)
+        self.scene.assert_not_called()
+
+    def test_loop_rejects_incomplete_forecast_before_resource_call(self):
+        p = dict(self.v2(),feedback_window_ms=45000)
+        self.assertEqual(self.post(p)[0],502)
+        self.resource.assert_not_called()
+
     def test_selected_earlier_visits(self):
         p = self.v2()
         v = dict(p["trajectory"][0], visit_id=1, ended_ago_ms=80000,

@@ -8,6 +8,12 @@
 
 在线 `POST /predict` 的 v2 请求可选带 `behavior_rules`。服务按刚离开的应用、刚进入的应用及已知页面检索匹配证据，再交给场景和资源 Agent。离线 `POST /behavior` 接收 `sessions` 和 `revisit_window_seconds`，每个会话是按 Unix 秒排序的切换记录数组，字段为 `From`、`Page`、`To`、`ToPage`、`At`。没有重复对照时返回 `{"rules":[]}`，无需调用模型。规则返回给手机保存，服务不建立个人记忆数据库。已启用的调试归档仍会保存发给模型的上下文与回复。两个接口均未实现身份认证，部署时应按实验访问范围配置入口权限。
 
+## 在线预测如何利用上一轮结果
+
+支持反馈的 v2 手机随请求发送 `feedback_window_ms=45000`。场景回复新增 `scene.check_next`，说明哪些后续观测有助于区分 `task` 和 `alternative`。资源回复新增 `considered_target`。对于 `none`，动作的 `target` 仍为空，但可以单独记录实际考虑过的保留候选；没有明确对象时两个字段都为空。旧客户端不声明此能力时沿用原接口。
+
+后续请求可带 `prediction_feedback`。服务向场景 Agent 提供 `observation.prior_scene`，用原假设及来源页面对照后续轨迹；资源 Agent 另收到 `prior_resource`，包括旧动作、考虑对象、理由、窗口结果及相对回包时间。两个 Agent 都不会自动读取旧的云端调用归档。手机若跳过保留 A，后来 A 返回，这只说明错过了针对 A 的一次机会。当前是否保留 B 需要新的证据。Agent 3 的习惯归纳保持独立。
+
 ## 本地启动
 
 在 `cloud2` 目录下运行。项目使用 uv 和 Python 3.12。在该目录的 `.env` 中配置三个变量，每行一个。

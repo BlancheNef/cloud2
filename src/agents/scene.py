@@ -48,4 +48,15 @@ recent_task_context 只对连续可见的轨迹做聚合，当前页的最终时
 启动外壳，或系统浮层挡住操作，请直说当前证据无法区分。next_activity 优先写一个
 可核对的近期活动，不要罗列页面上所有可点的控件。
 """
-    return invoke_llm(prompt, observation, agent="scene")
+    if observation.get("request_forecast"):
+        prompt += """
+除原字段外，增加字符串 check_next。用可实际观测的换页、可见结构或前台切换，说明什么后续现象更支持 task、什么更支持 alternative。无法区分时写“未知”。
+核对点须能用脱敏的控件结构或应用切换验证。不要要求读输入内容、算式、笔记或证明保存成功。
+prior_scene 若存在，是手机保存的旧假设。只比较其 for_visit_id 之后已观测到的轨迹，在 task 或 evidence 中说明哪些解释得到支持、被削弱或仍无法区分。不可将旧预测当作事实。条件句描述的是检验方法，不能证明该事件将会发生。
+"""
+    scene = invoke_llm(prompt, observation, agent="scene")
+    if observation.get("request_forecast"):
+        for key in ("task","alternative","check_next"):
+            if not isinstance(scene.get(key),str) or not scene[key].strip():
+                raise ValueError("missing scene forecast field: " + key)
+    return scene

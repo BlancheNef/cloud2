@@ -29,4 +29,6 @@ def run_online(scene_context: dict, resource_state: dict) -> dict:
         "action": decision["action"],
         "target": decision["target"],
         "reason": decision["reason"],
+        **({"considered_target":decision.get("considered_target", decision["target"])}
+           if resource_state.get("feedback_window_ms") else {}),
     }

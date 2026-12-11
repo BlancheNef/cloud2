@@ -3,6 +3,7 @@ import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.error import URLError
 from src.orchestrator import run_online
+from src.feedback import RETAIN_WINDOW_MS, split_feedback
 from src.revisits import InvalidHistory, learn, matching
 
 
@@ -61,7 +62,22 @@ def handle_predict(payload: dict) -> dict:
                     and last.get("execution_status") == "not_executed"):
                 raise InvalidRequest("invalid_last_decision")
             resources["last_decision"] = last
-        return run_online({"observation": observation}, resources)
+        scene_context = {"observation": observation}
+        if "feedback_window_ms" in payload:
+            window = payload["feedback_window_ms"]
+            if type(window) is not int or window != RETAIN_WINDOW_MS:
+                raise InvalidRequest("unsupported_feedback_window")
+            scene_context["request_forecast"] = True
+            resources["feedback_window_ms"] = window
+        if "prediction_feedback" in payload:
+            try:
+                scene_prior, resource_prior = split_feedback(payload["prediction_feedback"],
+                        observation["trajectory"], resources["feedback_window_ms"])
+            except (ValueError, KeyError):
+                raise InvalidRequest("invalid_prediction_feedback")
+            observation["prior_scene"] = scene_prior
+            resources["prior_resource"] = resource_prior
+        return run_online(scene_context, resources)
     scene_context = {
         "foreground": payload["foreground"],
         "recently_visible": payload["recently_visible"],
