@@ -53,12 +53,12 @@ def parse_reply(body: dict, *, agent: str = "direct") -> dict[str, object]:
     except json.JSONDecodeError:
         # Some responses append a formatting echo after the complete object.
         # Never pick between conflicting resource decisions.
-        parts = [part.strip() for part in content.split("</br>") if part.strip()]
-        if not parts or "</br>" not in content:
-            raise
-        result = json.loads(parts[0])
-        for part in parts[1:]:
-            extra = json.loads(part)
+        decoder = json.JSONDecoder()
+        text = content.strip()
+        result, end = decoder.raw_decode(text)
+        while tail := text[end:].strip().removeprefix("</br>").strip():
+            text = tail
+            extra, end = decoder.raw_decode(text)
             if extra == {"type": "json_object"} or extra == result:
                 continue
             if agent == "scene" and isinstance(extra, dict) and set(extra) == {"check_next"} and isinstance(result, dict):

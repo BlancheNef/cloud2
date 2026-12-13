@@ -43,7 +43,8 @@ def understand_scene(observation: dict) -> dict:
         prompt += INTERACTIONS
     forecast = observation.get("request_forecast")
     if forecast:
-        prompt += FORECAST
+        prompt = prompt.replace('"alternative":"另一种解释"}', '"alternative":"另一种解释","check_next":"可核对的下一步"}')
+        prompt += FORECAST.replace("另返回字符串 check_next", "用 check_next")
     prompt += "\n所有字段放进同一个 JSON 对象。不要输出 HTML、格式标记或第二个对象。"
 
     reply = invoke_llm(prompt, observation, agent="scene")
