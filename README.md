@@ -108,7 +108,11 @@ Invoke-RestMethod -Method Post -Uri $predictUrl -ContentType 'application/json; 
 
 ### 手机如何接收结果
 
-`scene.task` 与顶层 `intent` 表示同一个目的假设。支持反馈时还包含 `scene.alternative`、`scene.check_next` 和顶层 `considered_target`。`action` 仅允许 `retain`、`prewarm` 和 `none`。`none` 的 `target` 为空。若模型建议 `kill`、越界目标或当前前台，服务会返回 `none`。手机的 `kill` 仅供手动实验。
+`scene.task` 与顶层 `intent` 表示同一个目的假设。支持反馈时还包含 `scene.alternative`、`scene.check_next` 和顶层 `considered_target`。`action` 允许 `retain`、`prewarm`、`kill` 和 `none`。`none` 的 `target` 为空。若模型建议越界目标或当前前台，服务会返回 `none`。
+
+`kill` 表示建议停止应用。v2 手机需显式提供 `kill_candidates`，且 `memory.reclaim.direct_scan_pages` 必须大于零。服务只向资源 Agent 提供其中已安装、近期可见、非当前前台且未被保护规则排除的包名。名单缺失时，旧客户端不会收到此建议。直接回收仅用于开放候选，Agent 还需判断任务是否结束以及中断风险。可在上面的合成请求中加入 `"kill_candidates":["demo.calc"]` 并将直接扫描页数改为正数测试。模型仍可选择 `none`。
+
+手机只记录建议。对于 `kill`，`considered_target` 与 `target` 相同。若目标在回包后 45 秒内返回，下一轮反馈仍为 `returned_in_window`，回放报告单列为 `kill_return_risk`。完整窗口内未观察到返回记为 `kill_no_return_observed`，无法据此证明安全性或内存收益。
 
 候选应用继续由服务端构造。从 `installed` 排除当前前台包得到 `prewarm_candidates`，再从 `recently_visible` 中筛出属于该集合的包作为 `retain_candidates`。在这个例子里，唯一可保留的候选是计算器。可选的 `last_decision.for_visit_id` 标明上次建议对应的停留，`execution_status = "not_executed"` 表示该建议只被记录。首次请求可以省略 `last_decision`。
 
@@ -129,7 +133,7 @@ v2 请求仍带有旧容量字段以兼容已部署的服务。这些字段以�
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-也可以运行 `make test`。测试使用模拟模型回复，不消耗 API 额度。若相邻目录有 `phone2` 源码且已安装 Go，[跨端测试](tests/test_phone2.py) 会通过本机 HTTP 服务运行 Go 客户端，验证回切反馈、离线刷新和在线检索。缺少这些条件时仅跳过两项跨端测试。接口测试覆盖 v2 双 Agent 输入、旧客户端和无效请求。归档测试使用模拟响应，覆盖请求与结果配对、异常响应体、上游 HTTP 错误、并发超时和关闭归档。上面的 `POST /predict` 示例会实际调用 DeepSeek，可用于验证 HTTP 入口和在线编排。[test_llm_archive.py](tests/test_llm_archive.py)
+也可以运行 `make test`。测试使用模拟模型回复，不消耗 API 额度。若相邻目录有 `phone2` 源码且已安装 Go，[跨端测试](tests/test_phone2.py) 会通过本机 HTTP 服务运行 Go 客户端，验证回切反馈、离线刷新和在线检索。缺少这些条件时仅跳过跨端测试。接口测试覆盖 v2 双 Agent 输入、旧客户端和无效请求。归档测试使用模拟响应，覆盖请求与结果配对、异常响应体、上游 HTTP 错误、并发超时和关闭归档。上面的 `POST /predict` 示例会实际调用 DeepSeek，可用于验证 HTTP 入口和在线编排。[test_llm_archive.py](tests/test_llm_archive.py)
 
 ## 多应用真机实验
 

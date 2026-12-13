@@ -1,7 +1,7 @@
 """Decode phone2's v2 wire format before anything reaches a model or its archive."""
 import re
 
-from src.feedback import RETAIN_WINDOW_MS, split_feedback
+from src.feedback import RESOURCE_ACTIONS, RETAIN_WINDOW_MS, split_feedback
 from src.revisits import matching
 
 
@@ -158,11 +158,16 @@ def _resource_state(payload, visit_id):
         if not _strings(payload[key]):
             raise InvalidRequest("invalid_app_list", field=key)
         resources[key] = payload[key]
+    if "kill_candidates" in payload:
+        targets = payload["kill_candidates"]
+        if not _strings(targets) or len(targets) > RECENT_LIMIT:
+            raise InvalidRequest("invalid_kill_candidates")
+        resources["kill_candidates"] = targets
     if "last_decision" in payload:
         last = payload["last_decision"]
         if not (isinstance(last, dict) and last.keys() == {"for_visit_id", "action", "target", "execution_status"}
                 and _uint(last["for_visit_id"]) and 0 < last["for_visit_id"] < visit_id
-                and last["action"] in ("none", "retain", "prewarm")
+                and last["action"] in RESOURCE_ACTIONS
                 and isinstance(last["target"], str) and bool(last["target"]) == (last["action"] != "none")
                 and last["execution_status"] == "not_executed"):
             raise InvalidRequest("invalid_last_decision")

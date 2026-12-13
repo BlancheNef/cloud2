@@ -108,6 +108,33 @@ class Phone2Test(MockModels):
         self.assertEqual((reply["action"], reply["target"], reply["considered_target"]), ("none", "", ""))
         self.resource.assert_not_called()
 
+    def test_kill_needs_explicit_recent_candidate_and_direct_reclaim(self):
+        p = example()
+        self.resource.return_value = dict(action="kill", target="demo.calc", reason="test")
+        p["kill_candidates"] = ["demo.calc", "demo.clock", "demo.notes", "demo.removed"]
+        p["recently_visible"].append("demo.removed")
+        for key in ("installed", "recently_visible", "kill_candidates"):
+            p[key].append("com.ohos.sceneboard")
+        for memory in (p["memory"], {k: v for k, v in p["memory"].items() if k != "reclaim"}):
+            self.assertEqual(handle_predict(p | {"memory": memory})["action"], "none")
+            self.assertNotIn("kill_candidates", self.resource.call_args.args[1])
+        p["memory"]["reclaim"]["direct_scan_pages"] = 10
+        for candidates in ([], ["demo.clock"], ["demo.notes"]):
+            self.assertEqual(handle_predict(p | {"kill_candidates": candidates})["action"], "none")
+        old = {k: v for k, v in p.items() if k != "kill_candidates"}
+        self.assertEqual(handle_predict(old)["action"], "none")
+        reply = handle_predict(p)
+        self.assertEqual((reply["action"], reply["target"], reply["considered_target"]),
+                         ("kill", "demo.calc", "demo.calc"))
+        self.assertNotIn("kill_candidates", self.scene.call_args.args[1])
+        self.assertEqual(self.resource.call_args.args[1]["kill_candidates"], ["demo.calc"])
+        for target in ("demo.clock", "demo.notes", "demo.removed", ""):
+            self.resource.return_value = dict(action="kill", target=target, reason="test")
+            self.assertEqual(handle_predict(p)["action"], "none")
+        for bad in ("demo.calc", [None], ["demo.calc"] * 13):
+            with self.assertRaisesRegex(InvalidRequest, "invalid_kill_candidates"):
+                handle_predict(p | {"kill_candidates": bad})
+
 
 @unittest.skipUnless((PHONE / "src/feedback_replay_test.go").exists() and shutil.which("go"),
                      "requires sibling phone2 checkout and Go")
@@ -129,7 +156,17 @@ class GoRoundTrip(MockModels):
         return r.stdout
 
     def test_go_sender_replays_missed_return(self):
-        p, q = example(), example()
+        self._check_return(example(), "none")
+
+    def test_go_sender_replays_risky_kill(self):
+        p = example()
+        p["kill_candidates"] = ["demo.calc"]
+        p["memory"]["reclaim"]["direct_scan_pages"] = 10
+        self.resource.side_effect = [dict(action="kill", target="demo.calc", reason="test"), NONE]
+        self._check_return(p, "kill")
+
+    def _check_return(self, p, action):
+        q = example()
         q["trajectory"].append(q["current"] | {
             "entered_by": "app_changed", "left_by": "app_changed", "observed_duration_ms": 15000,
             "activity": {"list_moved_frames": 0, "items_changed_frames": 0}})
@@ -143,6 +180,8 @@ class GoRoundTrip(MockModels):
         first, second = [json.loads(line) for line in (self.dir / "results.jsonl").read_text(
             encoding="utf8").splitlines()]
         self.assertEqual(first["reply"]["considered_target"], "demo.calc")
+        self.assertEqual(first["reply"]["action"], action)
+        self.assertEqual(second["feedback"]["resource"]["action"], action)
         self.assertEqual(second["feedback"]["resource"]["outcome"], "returned_in_window")
         self.assertEqual(second["reply"]["considered_target"], "")
         obs = self.scene.call_args.args[1]["observation"]
@@ -152,6 +191,8 @@ class GoRoundTrip(MockModels):
         inputs = self.resource.call_args.args[1]
         self.assertEqual(inputs["prior_resource"]["observed_candidate_return"]["bundle"], "demo.calc")
         self.assertEqual(inputs["last_decision"]["execution_status"], "not_executed")
+        self.assertEqual(inputs["last_decision"]["action"], action)
+        self.assertEqual(inputs["prior_resource"]["action"], action)
         self.assertEqual(inputs["retain_candidates"], ["demo.notes"])
 
     def test_go_refresh_and_retrieve(self):

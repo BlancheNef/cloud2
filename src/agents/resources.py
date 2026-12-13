@@ -24,6 +24,14 @@ last_decision 的 not_executed 表示仅建议。memory.reclaim 是全系统在 
 直接扫描页数和被淘汰后再访问的文件页数。结合窗口解读，零值或缺测无法证明内存充足。
 """
 
+KILL = """
+可额外选择 kill，表示建议请求系统停止一个应用。只能从 kill_candidates 选。
+需要同时说明近期直接回收活动、目标任务已结束的具体证据、为何短期内不太会返回。
+扫描计数不能证明目标进程仍存活或占用多少内存，单独的低返回率或回收活动不足以支持 kill。
+可能正在编辑、上传、播放、导航、通话或执行其他后台任务时不要选择 kill。
+若不能排除中断任务或丢失进度的风险，选 none。不能把不值得 retain 等同于值得 kill。
+"""
+
 FEEDBACK = """
 另返回字符串 considered_target。采取动作时与 target 相同。none 时若确实权衡了某个
 retain_candidates 里的目标，写该包名并在 reason 中说明放弃原因，否则写空字符串。
@@ -32,6 +40,8 @@ before_reply 表示回包过晚，pending 尚未到期，unknown_gap 有缺测�
 not_observed_in_window 表示未观察到返回，no_target 表示没有指定对象。
 observed_candidate_return 是旧窗口实际返回的首个可保留对象，可能不同于旧考虑对象。
 缺少此字段不能证明没有机会。旧建议未执行，不能从反馈推断调度收益。
+若旧 action 是 kill，窗口内返回意味着可能误停，回包前返回意味着建议已过时。
+未看到返回不能证明停止应用是安全的，也不能证明节省了内存。
 若 A→B 时漏保了 A，随后 B→A 只证实 A 返回。独立判断新的时间窗内是否会去 B。
 """
 
@@ -48,19 +58,31 @@ def _negative_history(observation, target):
     )
 
 
+def _protected(app):
+    # Mirror phone2's exclusions for archived or hand-written requests.
+    name = app.lower()
+    return (name.startswith("com.ohos.") or "inputmethod" in name
+            or name in ("com.huawei.hmos.settings", "com.huawei.hmos.systemui"))
+
+
 def decide_resources(
     scene: dict, *, foreground: str, installed: list[str], recently_visible: list[str],
     observation: dict | None = None, memory: dict | None = None, last_decision: dict | None = None,
     feedback_window_ms: int | None = None, prior_resource: dict | None = None,
+    kill_candidates: list[str] | None = None,
     available_memory_mib: int | None = None,  # Legacy capacity, not evidence of memory pressure.
 ) -> dict:
     prewarm = list(dict.fromkeys(app for app in installed if app != foreground))
     allowed = set(prewarm)
     retain = list(dict.fromkeys(app for app in recently_visible if app in allowed))
+    # Old clients never opt in. A refault count alone is not a direct scan.
+    kill = []
+    if kill_candidates and (memory or {}).get("reclaim", {}).get("direct_scan_pages", 0) > 0:
+        kill = [app for app in retain if app in kill_candidates and not _protected(app)]
 
     def result(action, target, reason, considered=""):
         reply = {"action": action, "target": target, "reason": reason}
-        if feedback_window_ms:
+        if feedback_window_ms or action == "kill":
             reply["considered_target"] = target or (considered if considered in retain else "")
         return reply
 
@@ -69,6 +91,8 @@ def decide_resources(
 
     inputs = {"scene": scene, "foreground": foreground,
               "retain_candidates": retain, "prewarm_candidates": prewarm}
+    if kill:
+        inputs["kill_candidates"] = kill
     if observation is not None:
         inputs["observation"] = observation
     if last_decision is not None:
@@ -80,13 +104,14 @@ def decide_resources(
         if prior_resource is not None:
             inputs["prior_resource"] = prior_resource
 
-    prompt = RESOURCE_PROMPT + (FEEDBACK if feedback_window_ms else "")
+    prompt = RESOURCE_PROMPT + (KILL if kill else "") + (FEEDBACK if feedback_window_ms else "")
     decision = invoke_llm(prompt, inputs, agent="resources")
     action, target, reason = (decision.get(k) for k in ("action", "target", "reason"))
     if isinstance(reason, str) and reason.strip():
         if action == "none":
             return result("none", "", reason, decision.get("considered_target"))
-        # phone2's online Sender only accepts these two positive decisions.
+        if action == "kill" and target in kill:
+            return result(action, target, reason)
         if (action == "retain" and target in retain) or (action == "prewarm" and target in prewarm):
             if _negative_history(observation or {}, target):
                 return result("none", "", "相同条件下重复观测到短时未返回，本轮跳过该目标", target)

@@ -11,6 +11,16 @@ from experiments.playnight.interruptions import LOOKUPS
 
 
 class RoleReplayTest(unittest.TestCase):
+    def test_kill_return_is_a_risk_not_a_hit(self):
+        rows = [dict(id=1, visit=3, at=10, elapsed=2, payload={},
+                     reply={"action": "kill", "target": "demo.calc"})]
+        for at, end, verdict in ((11, 60, "late"), (57, 60, "kill_return_risk"),
+                                 (58, 60, "kill_no_return_observed"), (None, 20, "censored")):
+            switches = [(at, "demo.calc")] if at else []
+            result, = outcomes(rows, switches, end)
+            self.assertEqual(result["verdict"], verdict)
+            self.assertFalse(result["next_hit"])
+
     def test_only_already_returned_latest_visit_can_be_read(self):
         rows = [dict(id=1, visit=2, at=0, elapsed=9), dict(id=2,visit=3,at=2,elapsed=3)]
         completed={i:{"reply":{"action":"retain","target":str(i)}} for i in (1,2)}

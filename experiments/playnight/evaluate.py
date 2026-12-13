@@ -46,8 +46,12 @@ def outcomes(rows,switches,end,window=45):
         verdict=("abstain" if not target else "late" if hit is not None and hit<=ready else
                  "target_in_window" if hit is not None and hit<=ready+window else
                  "censored" if end<ready+window else "no_target_in_window")
-        out.append(dict(id=r["id"],visit=r["visit"],action=r["reply"]["action"],verdict=verdict,
-                        next_hit=bool(target and future and future[0][1]==target),elapsed=r["elapsed"]))
+        action = r["reply"]["action"]
+        if action == "kill":
+            verdict = {"target_in_window": "kill_return_risk",
+                       "no_target_in_window": "kill_no_return_observed"}.get(verdict, verdict)
+        out.append(dict(id=r["id"],visit=r["visit"],action=action,verdict=verdict,
+                        next_hit=bool(action != "kill" and target and future and future[0][1]==target),elapsed=r["elapsed"]))
     return out
 
 
