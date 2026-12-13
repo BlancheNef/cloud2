@@ -163,3 +163,19 @@ class PredictTest(unittest.TestCase):
         self.assertNotIn("memory", self.resource.call_args.args[1])
         self.assertNotIn("available_memory_mib", self.resource.call_args.args[1])
         self.assertNotIn("observation", self.resource.call_args.args[1])
+
+    def test_reject_private_fields_before_model_and_archive(self):
+        legacy = {"foreground": "demo.calc", "recently_visible": ["demo.calc"],
+                  "available_memory_mib": 1000, "installed": ["demo.calc"],
+                  "page": {"nodes": [{"originalText": "private"}]}}
+        self.assertEqual(self.post(legacy), (400, {"error": "private_control_fields"}))
+        p = self.v2()
+        p["trajectory"][0]["activity"]["interaction_sequence"] = [
+            {"action": "tap", "target": "digit", "count": 1, "x": 20}]
+        self.assertEqual(self.post(p), (400, {"error": "invalid_interaction_sequence"}))
+        self.scene.assert_not_called()
+        self.resource.assert_not_called()
+
+    def test_reply_must_fit_phone_buffer(self):
+        self.scene.return_value = {"task": "x" * (128 * 1024)}
+        self.assertEqual(self.post(self.v2()), (502, {"error": "reply_too_large"}))

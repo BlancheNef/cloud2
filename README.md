@@ -1,6 +1,15 @@
 # cloud2 · 手机资源调度实验
 
-`cloud2` 接收手机观测，调用 DeepSeek 推测用户接下来的活动，并给出资源调度建议。例如，用户从相机切到相册检查照片时，服务可能建议短时保留相机。手机负责在执行前核对当前状态。实验最终关注手机上的应用启动时延，意图预测和模型调用耗时用于分析过程。
+`cloud2` 接收 `phone2` 的 v2 观测，调用 DeepSeek 推测用户意图和下一步活动，返回一次资源建议。当前手机的 `watch` 只记录建议和后续结果，不执行调度。意图判断和回切命中可用于分析，实际启动时延仍需单独测量。
+
+## 从手机到三个 Agent
+
+| 入口 | 数据流 |
+| --- | --- |
+| `POST /predict` | [HTTP 入口](src/server.py) → [phone2 协议校验与拆分](src/phone2.py) → [在线编排](src/orchestrator.py) → [场景理解](src/agents/scene.py) → [资源决策](src/agents/resources.py) |
+| `POST /behavior` | [切换记录与规则匹配](src/revisits.py) → [行为归纳](src/agents/behavior.py) → 手机保存规则 |
+
+三个 Agent 共用 [DeepSeek 客户端](src/invoke_llm.py)。手机负责选择近期轨迹、读取历史规则并核对先前预测。云端每次只使用请求携带的数据。
 
 ## Agent 3 和在线预测
 
@@ -71,53 +80,37 @@ curl -i -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:4056/predic
 
 客户端使用服务器可达的 IP 或域名，例如 `http://server.example.com:4056/predict`。直连需要服务器防火墙和云安全组允许客户端访问 TCP 4056。部署者配置了 HTTPS 反向代理时，客户端使用代理提供的 HTTPS 地址。
 
-## 发送一次预测请求
+## 用 phone2 的 v2 请求联调
 
-在客户端 PowerShell 中运行下面的例子，将 `$predictUrl` 替换为部署者提供的完整预测 URL。本机开发时可填 `http://127.0.0.1:4056/predict`。示例模拟一次没有个人历史的照片检查。手机端应先移除控件的 `text` 和 `hint`，只发送允许的结构线索，不采集截图。
+[可直接发送的请求](tests/phone2.json) 使用合成数据。第 1 页记录了计算器按键和点击历史入口，第 2 页记录了上滑列表和底部上滑，第 3 页刚进入备忘录。触摸数字键只记录 `digit` 和次数。示例没有输入值、控件原文或截图。
+
+在仓库根目录运行下列命令会实际调用模型。可以把 URL 替换为服务器地址。
 
 ```powershell
-$predictUrl = 'http://server.example.com:4056/predict'
-$body = @{
-    foreground = 'demo.gallery'
-    recently_visible = @('demo.camera', 'demo.gallery')
-    installed = @('demo.camera', 'demo.gallery')
-    available_memory_mib = 1800
-    page = @{
-        path = 'gallery/photoReview'
-        nodes = @(@{ type = 'Image'; id = 'captured_photo_preview' })
-    }
-} | ConvertTo-Json -Depth 6
-
-$result = Invoke-RestMethod -Method Post -Uri $predictUrl -ContentType 'application/json; charset=utf-8' -Body $body
-$result | ConvertTo-Json -Depth 6
+$predictUrl = 'http://127.0.0.1:4056/predict'
+Invoke-RestMethod -Method Post -Uri $predictUrl -ContentType 'application/json; charset=utf-8' -InFile ./tests/phone2.json |
+    ConvertTo-Json -Depth 8
 ```
 
-前四个字段必填。`page`、`database_page`、`touches_since_last_context`、`local_hour`、`personal_episodes` 和 `repeated_transitions` 可选。请求体上限为 128 KiB。
+在手机上将 `PHONE2_PREDICT_URL` 指向完整的 `/predict` 地址。`watch` 在应用切换或页面变化时异步请求。手机仅在显式配置 `PHONE2_INTERACTION_APPS` 的应用中尝试关联触摸与控件。没有该配置也可以预测。若要使用离线归纳，在手机上另设 `PHONE2_BEHAVIOR_DIR`。手机会用相同主机的 `/behavior` 刷新规则。
 
-返回值中，`scene.next_activity` 是推测的下一步活动，`intent` 对应 `scene.task`。资源建议由 `action`、`target` 和 `reason` 表示。例如，`retain` 配合 `demo.camera` 表示建议短时保留相机。`prewarm` 表示预热目标应用，`none` 表示跳过本次调度，此时 `target` 为空字符串。
+### 输入与证据边界
 
-## 三个 Agent 如何协作
+- `schema_version=2` 必填字段包括 `event`、`trajectory`、`current`、`recently_visible`、`installed` 和 `memory`。手机的 `watch` 还发送 `feedback_window_ms=45000`。未标版本的旧客户端仍走兼容入口。
+- `trajectory` 最多 12 个已结束的页面。每段带 `visit_id`、包名、进入和离开原因、观测时长及 `activity`。页面可能缺测。`event.from_visit_id` 对应最后一段，`event.to_visit_id` 对应 `current.visit_id`。当前页不含未来的操作或停留时长。
+- `activity.interaction_sequence` 可选，按时间顺序保留最后 24 组。每组只有手势 `action`、命中的类别 `target` 和连续次数 `count`。例如 `{"action":"tap","target":"history_entry","count":1}`。类别来自按下时的缓存布局，不能保证系统已执行操作。边缘手势需结合后续页面判断，序列缺失也不代表没有操作。序列只出现在近期已结束的页面。
+- 手机和服务均限制请求和回复为 128 KiB。非法交互、页面原文字段、错误的事件关联会在模型调用前返回 HTTP 400。请求过大返回 413。模型调用失败、必要的场景字段缺失或回复过大返回 502。
 
-| Agent | 触发方式 | 职责 |
-| --- | --- | --- |
-| 1 · 场景理解 | 每次有效预测 | 根据当前页面、近期应用和可选的个人经历，推测场景、任务、当前活动与下一步活动。[scene.py](src/agents/scene.py) |
-| 2 · 资源决策 | Agent 1 返回后 | 结合场景、可用内存和候选应用选择动作，并校验目标。没有可调度应用时直接返回 `none`。[resources.py](src/agents/resources.py) |
-| 3 · 行为归纳 | 单独调用 Python 函数 `infer_behavior_patterns` | 从含 `From`、`Page`、`To`、`At`（Unix 秒）的历史切换中统计重访。调用方指定观察窗口 `revisit_window_seconds`；有候选规则时才调用模型，返回所选规律及其证据。[behavior.py](src/agents/behavior.py) |
+| 在线 Agent | 实际输入 |
+| --- | --- |
+| 1 · 场景理解 | `observation` 包含事件、当前页、近期轨迹和可用的旧页面、归纳证据、旧场景假设。新版手机默认附加 `recent_task_context`，汇总连续应用停留和距上次离开的观测时长。 |
+| 2 · 资源决策 | 相同的 `observation`、本次 `scene`、前台、候选列表及可用的回收窗口、上次建议和反馈。场景 Agent 看不到安装列表、内存和旧资源建议。 |
 
-`POST /predict` 只串联 Agent 1 和 2。阅读这条链路可从 HTTP 入口进入编排函数，再查看各 Agent 共用的 DeepSeek 客户端。[server.py](src/server.py) · [orchestrator.py](src/orchestrator.py) · [invoke_llm.py](src/invoke_llm.py)
+### 手机如何接收结果
 
-## v2 请求与 Agent 输入设计
+`scene.task` 与顶层 `intent` 表示同一个目的假设。支持反馈时还包含 `scene.alternative`、`scene.check_next` 和顶层 `considered_target`。`action` 仅允许 `retain`、`prewarm` 和 `none`。`none` 的 `target` 为空。若模型建议 `kill`、越界目标或当前前台，服务会返回 `none`。手机的 `kill` 仅供手动实验。
 
-服务端支持 v2 和原有的未标版本请求。旧客户端可继续使用上面的[兼容请求示例](#发送一次预测请求)。升级顺序为先更新服务端，再更新手机端。缺少必填字段、版本不支持或 v2 停留编号无法对应本次事件时，服务返回 HTTP 400。
-
-新版手机请求用 `schema_version: 2` 标识。服务端从请求顶层原样取出 `event`、`trajectory`、`current`，组装同一份 `observation` 传给两个在线 Agent。`trajectory` 按时间排列，每段已结束的停留包含应用、页面结构、进入和离开原因、观测时长和列表变化帧数。`event.from_visit_id` 指向刚结束的停留，`event.to_visit_id` 对应 `current.visit_id`，当前前台包名取自 `current.bundle`。
-
-| 在线 Agent | 接收的输入 | 在知乎返回首页时如何使用 |
-| --- | --- | --- |
-| Agent 1 · 场景理解 | `observation` | 读取“知乎正文 → 计算器 → 知乎正文 → 知乎首页”的先后顺序。本次事件是最后一次应用内换页，可据此推测当前任务和下一步活动。 |
-| Agent 2 · 资源决策 | 相同的 `observation`、Agent 1 本次输出的 `scene`、`memory`、`retain_candidates`、`prewarm_candidates`，以及可选的 `last_decision` | 核对用户离开计算器后又在知乎停留了 15.621 秒，并已返回首页。结合近期回收活动（如有）和上一条建议的执行状态，判断此时保留计算器是否仍有价值。 |
-
-候选应用继续由服务端构造。从 `installed` 排除当前前台包得到 `prewarm_candidates`，再从 `recently_visible` 中筛出属于该集合的包作为 `retain_candidates`。在这个例子里，唯一可保留的候选是计算器。`last_decision.for_visit_id = 3` 表示上次建议针对切回知乎正文的那一段，`execution_status = "not_executed"` 表示该建议只被记录。首次请求可以省略 `last_decision`。
+候选应用继续由服务端构造。从 `installed` 排除当前前台包得到 `prewarm_candidates`，再从 `recently_visible` 中筛出属于该集合的包作为 `retain_candidates`。在这个例子里，唯一可保留的候选是计算器。可选的 `last_decision.for_visit_id` 标明上次建议对应的停留，`execution_status = "not_executed"` 表示该建议只被记录。首次请求可以省略 `last_decision`。
 
 v2 请求仍带有旧容量字段以兼容已部署的服务。这些字段以及 v1 的 `available_memory_mib` 均不会传给新版模型。Agent 2 收到的是 `memory.reclaim`，含实测时间窗 `window_ms`、直接回收扫描的页数 `direct_scan_pages` 和被淘汰后再次访问的文件页数 `file_refault_pages`。旧请求或采样失败时，省略模型输入中的整个 `memory`，仅依据行为及其他已有证据决策。这些都是整机信息，目标进程是否存活、其驻留成本和实际启动收益仍需独立观测。Agent 1 不接收这些数据。
 
@@ -136,10 +129,10 @@ v2 请求仍带有旧容量字段以兼容已部署的服务。这些字段以�
 uv run --locked python -m unittest discover -s tests -v
 ```
 
-也可以运行 `make test`。接口测试覆盖 v2 双 Agent 输入、旧客户端和无效请求。归档测试使用模拟响应，覆盖请求与结果配对、异常响应体、上游 HTTP 错误、并发超时和关闭归档。上面的 `POST /predict` 示例会实际调用 DeepSeek，可用于验证 HTTP 入口和在线编排。[test_llm_archive.py](tests/test_llm_archive.py)
+也可以运行 `make test`。测试使用模拟模型回复，不消耗 API 额度。若相邻目录有 `phone2` 源码且已安装 Go，[跨端测试](tests/test_phone2.py) 会通过本机 HTTP 服务运行 Go 客户端，验证回切反馈、离线刷新和在线检索。缺少这些条件时仅跳过两项跨端测试。接口测试覆盖 v2 双 Agent 输入、旧客户端和无效请求。归档测试使用模拟响应，覆盖请求与结果配对、异常响应体、上游 HTTP 错误、并发超时和关闭归档。上面的 `POST /predict` 示例会实际调用 DeepSeek，可用于验证 HTTP 入口和在线编排。[test_llm_archive.py](tests/test_llm_archive.py)
 
 ## 多应用真机实验
 
 v2 支持手机在请求顶层附带 `earlier_visits`。通过校验后，场景和资源 Agent 都在 `observation.earlier_visits` 看到相同的较早页面；这些页面不参与近期连续停留计算，不能用来推断习惯频率。每条记录的 `visit_id` 必须早于最近轨迹，`ended_ago_ms` 表示距该页面结束的时间。当次页面的 `page.structure` 和已结束页面的 `activity.sample_errors` 都是可选字段。旧端缺测时不补零。
 
-[客厅游戏夜](experiments/playnight/README.md) 记录了一段连续的角色使用轨迹。可以对照实际应用切换、逐条意图评分和 45 秒内的重访，查看场景解释与资源建议是否分别成立。实验开关默认关闭。
+[客厅游戏夜](experiments/playnight/README.md) 记录了一段连续的角色使用轨迹。可以对照实际应用切换、逐条意图评分和 45 秒内的重访，查看场景解释与资源建议是否分别成立。新版 `watch` 请求默认启用连续停留摘要，可用 `CLOUD2_TASK_CONTEXT=0` 关闭。`CLOUD2_ACTION_SEQUENCE=1` 额外启用旧实验的页面事件摘要。两个开关都不会移除手机实测的 `interaction_sequence`。

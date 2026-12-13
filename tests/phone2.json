@@ -1,0 +1,41 @@
+{
+  "schema_version": 2,
+  "feedback_window_ms": 45000,
+  "event": {"type": "app_changed", "from_visit_id": 2, "to_visit_id": 3},
+  "trajectory": [
+    {
+      "visit_id": 1, "bundle": "demo.calc",
+      "page": {"path": "Calculator", "visible_control_ids": ["id_history_record_go"]},
+      "entered_by": "observation_started", "left_by": "page_changed", "observed_duration_ms": 8000,
+      "activity": {
+        "list_moved_frames": 0, "items_changed_frames": 0, "sample_errors": 0,
+        "interaction_sequence": [
+          {"action": "tap", "target": "digit", "count": 3},
+          {"action": "tap", "target": "operator", "count": 1},
+          {"action": "tap", "target": "digit", "count": 2},
+          {"action": "tap", "target": "equals", "count": 1},
+          {"action": "tap", "target": "history_entry", "count": 1}
+        ]
+      }
+    },
+    {
+      "visit_id": 2, "bundle": "demo.calc",
+      "page": {"path": "History", "containers": ["/NavDestination"]},
+      "entered_by": "page_changed", "left_by": "app_changed", "observed_duration_ms": 4000,
+      "activity": {
+        "list_moved_frames": 2, "items_changed_frames": 0, "sample_errors": 0,
+        "interaction_sequence": [
+          {"action": "swipe_up", "target": "list", "count": 1},
+          {"action": "bottom_swipe_up", "target": "system_edge", "count": 1}
+        ]
+      }
+    }
+  ],
+  "current": {"visit_id": 3, "bundle": "demo.notes", "page": {"path": "NotesList"}},
+  "recently_visible": ["demo.calc", "demo.notes"],
+  "installed": ["demo.calc", "demo.notes", "demo.clock"],
+  "memory": {
+    "total_mib": 12000, "available_mib": 2400, "available_pct": 20,
+    "reclaim": {"window_ms": 9000, "direct_scan_pages": 0, "file_refault_pages": 16}
+  }
+}
