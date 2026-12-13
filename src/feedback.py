@@ -3,6 +3,7 @@
 # Must match phone2 action.RetainDuration and the 45-second resource prompt.
 RETAIN_WINDOW_MS = 45_000
 RESOURCE_ACTIONS = ("none", "retain", "prewarm", "kill")
+EXECUTION_STATES = ("not_executed", "pending", "executed", "skipped", "failed")
 
 def split_feedback(value, trajectory, window):
     def exact(obj, keys):
@@ -17,8 +18,10 @@ def split_feedback(value, trajectory, window):
         raise ValueError("scene")
     keys = "action considered_target reason window_ms elapsed_since_reply_ms outcome"
     if not isinstance(resource,dict) or not exact(
-            {k:v for k,v in resource.items() if k not in ("return_offset_ms","observed_candidate_return")}, keys):
+            {k:v for k,v in resource.items() if k not in ("return_offset_ms","observed_candidate_return","execution_status")}, keys):
         raise ValueError("resource")
+    if resource.get("execution_status", "not_executed") not in EXECUTION_STATES:
+        raise ValueError("execution status")
     action, target, reason, width, elapsed, state = (resource[k] for k in keys.split())
     if (action not in RESOURCE_ACTIONS or not isinstance(target,str)
             or not isinstance(reason,str) or type(width) is not int or width != window

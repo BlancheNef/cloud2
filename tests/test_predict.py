@@ -89,6 +89,13 @@ class PredictTest(unittest.TestCase):
         self.assertEqual(res["prior_resource"]["observed_candidate_return"]["bundle"],"demo.calc")
         self.assertEqual(res["retain_candidates"],["demo.notes"])
         self.assertEqual(res["prior_resource"]["foreground_at_prediction"],"demo.notes")
+        for status in ("pending", "executed", "skipped", "failed"):
+            p["prediction_feedback"]["resource"]["execution_status"] = status
+            p["last_decision"] = dict(for_visit_id=3, action="retain", target="demo.calc", execution_status=status)
+            self.assertEqual(self.post(p)[0], 200)
+            self.assertEqual(self.resource.call_args.args[1]["prior_resource"]["execution_status"], status)
+        del p["last_decision"]
+        del p["prediction_feedback"]["resource"]["execution_status"]
         self.resource.return_value["considered_target"]="demo.calc"
         self.assertEqual(self.post(p)[1]["considered_target"],"")
 

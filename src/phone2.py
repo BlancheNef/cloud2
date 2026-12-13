@@ -1,7 +1,7 @@
 """Decode phone2's v2 wire format before anything reaches a model or its archive."""
 import re
 
-from src.feedback import RESOURCE_ACTIONS, RETAIN_WINDOW_MS, split_feedback
+from src.feedback import EXECUTION_STATES, RESOURCE_ACTIONS, RETAIN_WINDOW_MS, split_feedback
 from src.revisits import matching
 
 
@@ -169,7 +169,7 @@ def _resource_state(payload, visit_id):
                 and _uint(last["for_visit_id"]) and 0 < last["for_visit_id"] < visit_id
                 and last["action"] in RESOURCE_ACTIONS
                 and isinstance(last["target"], str) and bool(last["target"]) == (last["action"] != "none")
-                and last["execution_status"] == "not_executed"):
+                and last["execution_status"] in EXECUTION_STATES):
             raise InvalidRequest("invalid_last_decision")
         resources["last_decision"] = last
     return resources
