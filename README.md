@@ -13,8 +13,6 @@
 
 ## Agent 3 和在线预测
 
-[意图回放实验](experiments/README.md) 包含合成序列、未参与归纳的测试段、真实模型输出及评分命令。
-
 在线 `POST /predict` 的 v2 请求可选带 `behavior_rules`。服务按刚离开的应用、刚进入的应用及已知页面检索匹配证据，再交给场景和资源 Agent。离线 `POST /behavior` 接收 `sessions` 和 `revisit_window_seconds`，每个会话是按 Unix 秒排序的切换记录数组，字段为 `From`、`Page`、`To`、`ToPage`、`At`。没有重复对照时返回 `{"rules":[]}`，无需调用模型。规则返回给手机保存，服务不建立个人记忆数据库。已启用的调试归档仍会保存发给模型的上下文与回复。两个接口均未实现身份认证，部署时应按实验访问范围配置入口权限。
 
 ## 在线预测如何利用上一轮结果
@@ -135,8 +133,10 @@ uv run --locked python -m unittest discover -s tests -v
 
 也可以运行 `make test`。测试使用模拟模型回复，不消耗 API 额度。若相邻目录有 `phone2` 源码且已安装 Go，[跨端测试](tests/test_phone2.py) 会通过本机 HTTP 服务运行 Go 客户端，验证回切反馈、离线刷新和在线检索。缺少这些条件时仅跳过跨端测试。接口测试覆盖 v2 双 Agent 输入、旧客户端和无效请求。归档测试使用模拟响应，覆盖请求与结果配对、异常响应体、上游 HTTP 错误、并发超时和关闭归档。上面的 `POST /predict` 示例会实际调用 DeepSeek，可用于验证 HTTP 入口和在线编排。[test_llm_archive.py](tests/test_llm_archive.py)
 
-## 多应用真机实验
+## 多应用观测
 
 v2 支持手机在请求顶层附带 `earlier_visits`。通过校验后，场景和资源 Agent 都在 `observation.earlier_visits` 看到相同的较早页面；这些页面不参与近期连续停留计算，不能用来推断习惯频率。每条记录的 `visit_id` 必须早于最近轨迹，`ended_ago_ms` 表示距该页面结束的时间。当次页面的 `page.structure` 和已结束页面的 `activity.sample_errors` 都是可选字段。旧端缺测时不补零。
 
-[客厅游戏夜](experiments/playnight/README.md) 记录了一段连续的角色使用轨迹。可以对照实际应用切换、逐条意图评分和 45 秒内的重访，查看场景解释与资源建议是否分别成立。新版 `watch` 请求默认启用连续停留摘要，可用 `CLOUD2_TASK_CONTEXT=0` 关闭。`CLOUD2_ACTION_SEQUENCE=1` 额外启用旧实验的页面事件摘要。两个开关都不会移除手机实测的 `interaction_sequence`。
+新版 `watch` 请求默认启用连续停留摘要，可用 `CLOUD2_TASK_CONTEXT=0` 关闭。`CLOUD2_ACTION_SEQUENCE=1` 额外启用旧实验的页面事件摘要。两个开关都不会移除手机实测的 `interaction_sequence`。
+
+真机操作、角色脚本和回放报告放在同级的 `experiments/` 目录。单独克隆本仓库即可运行服务和云端测试。

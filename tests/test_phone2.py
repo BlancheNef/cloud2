@@ -10,7 +10,6 @@ import unittest
 from unittest.mock import patch
 from http.server import ThreadingHTTPServer
 
-from experiments.intent_replay import corpus, episodes, payload
 from src.server import InvalidRequest, PredictHandler, handle_predict
 
 PHONE = Path(__file__).resolve().parents[2] / "phone2"
@@ -196,8 +195,7 @@ class GoRoundTrip(MockModels):
         self.assertEqual(inputs["retain_candidates"], ["demo.notes"])
 
     def test_go_refresh_and_retrieve(self):
-        days, rows = corpus()
-        (self.dir / "sessions.json").write_text(json.dumps([episodes(d) for d in days]), encoding="utf8")
+        shutil.copyfile(Path(__file__).with_name("sessions.json"), self.dir / "sessions.json")
 
         def select(prompt, context, **kw):
             return {"rules": [{"rule_id": c["rule_id"], "hypothesis": "test"} for c in context["candidates"]]}
@@ -207,9 +205,9 @@ class GoRoundTrip(MockModels):
             agent.assert_called_once()
         self.assertTrue(json.loads((self.dir / "rules.json").read_text(encoding="utf8")))
         request = self.dir / "request.json"
-        request.write_text(json.dumps(payload(rows, 3) | {"feedback_window_ms": 45000}), encoding="utf8")
+        request.write_text(json.dumps(example()), encoding="utf8")
         reply = json.loads(self.go("run", "./src", "predict", "replay", str(request)))
         self.assertEqual(reply["scene"], SCENE)
         for agent in (self.scene, self.resource):
             evidence = agent.call_args.args[1]["observation"]["revisit_evidence"]
-            self.assertEqual(evidence[0]["matched"]["returns"], 6)
+            self.assertEqual(evidence[0]["matched"]["returns"], 2)
