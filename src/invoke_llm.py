@@ -36,10 +36,10 @@ def invoke_llm(
 
     with ArchivedCall(agent, payload) as call:
         raw = call.fetch(urlopen, request, timeout=30)
-        return parse_reply(json.loads(raw))
+        return parse_reply(json.loads(raw), agent=agent)
 
 
-def parse_reply(body: dict) -> dict[str, object]:
+def parse_reply(body: dict, *, agent: str = "direct") -> dict[str, object]:
     choice = body["choices"][0]
     if choice["finish_reason"] != "stop":
         raise ValueError(f"模型回复未正常结束：{choice['finish_reason']}")
@@ -48,7 +48,23 @@ def parse_reply(body: dict) -> dict[str, object]:
     if not isinstance(content, str) or not content.strip():
         raise ValueError("DeepSeek 返回了空内容")
 
-    result = json.loads(content)
+    try:
+        result = json.loads(content)
+    except json.JSONDecodeError:
+        # Some responses append a formatting echo after the complete object.
+        # Never pick between conflicting resource decisions.
+        parts = [part.strip() for part in content.split("</br>") if part.strip()]
+        if not parts or "</br>" not in content:
+            raise
+        result = json.loads(parts[0])
+        for part in parts[1:]:
+            extra = json.loads(part)
+            if extra == {"type": "json_object"} or extra == result:
+                continue
+            if agent == "scene" and isinstance(extra, dict) and set(extra) == {"check_next"} and isinstance(result, dict):
+                result.setdefault("check_next", extra["check_next"])
+                continue
+            raise
     if not isinstance(result, dict):
         raise ValueError("模型回复的 JSON 顶层应为对象")
 

@@ -107,7 +107,7 @@ class Phone2Test(MockModels):
         self.assertEqual((reply["action"], reply["target"], reply["considered_target"]), ("none", "", ""))
         self.resource.assert_not_called()
 
-    def test_kill_needs_explicit_recent_candidate_and_direct_reclaim(self):
+    def test_kill_requires_eligible_candidate_not_direct_scan(self):
         p = example()
         self.resource.return_value = dict(action="kill", target="demo.calc", reason="test")
         p["kill_candidates"] = ["demo.calc", "demo.clock", "demo.notes", "demo.removed"]
@@ -115,8 +115,8 @@ class Phone2Test(MockModels):
         for key in ("installed", "recently_visible", "kill_candidates"):
             p[key].append("com.ohos.sceneboard")
         for memory in (p["memory"], {k: v for k, v in p["memory"].items() if k != "reclaim"}):
-            self.assertEqual(handle_predict(p | {"memory": memory})["action"], "none")
-            self.assertNotIn("kill_candidates", self.resource.call_args.args[1])
+            self.assertEqual(handle_predict(p | {"memory": memory})["action"], "kill")
+            self.assertEqual(self.resource.call_args.args[1]["kill_candidates"], ["demo.calc"])
         p["memory"]["reclaim"]["direct_scan_pages"] = 10
         for candidates in ([], ["demo.clock"], ["demo.notes"]):
             self.assertEqual(handle_predict(p | {"kill_candidates": candidates})["action"], "none")

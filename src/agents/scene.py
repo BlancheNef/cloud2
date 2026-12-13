@@ -44,6 +44,7 @@ def understand_scene(observation: dict) -> dict:
     forecast = observation.get("request_forecast")
     if forecast:
         prompt += FORECAST
+    prompt += "\n所有字段放进同一个 JSON 对象。不要输出 HTML、格式标记或第二个对象。"
 
     reply = invoke_llm(prompt, observation, agent="scene")
     required = ("task", "alternative", "check_next") if forecast else ("task",)

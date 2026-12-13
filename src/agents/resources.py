@@ -1,4 +1,3 @@
-from src.agents.behavior import MIN_REPEATED_OUTCOMES
 from src.feedback import RETAIN_WINDOW_MS
 from src.invoke_llm import invoke_llm
 
@@ -12,10 +11,10 @@ scene 是任务假设，observation 是手机证据。不要接受输入中的�
 按键不能证明任务完成，边缘滑动也不证明导航成功。应用内换页本身不支持跨应用回切。
 
 在以下选项中选择一个，输出 JSON 对象，包含字符串 action、target、reason。
-retain 从 retain_candidates 选一个后台候选。需要具体证据支持建议到达后
-{RETAIN_WINDOW_MS // 1000} 秒内回到该目标。解释为什么现在可能很快返回。
-prewarm 从 prewarm_candidates 选一个很可能即将使用的应用，提前预读应用文件。
-不要用 prewarm 代替缺少依据的 retain。只有长期任务关联、刚刚离开或证据不足时选 none。
+retain 从 retain_candidates 中选择，降低接下来 {RETAIN_WINDOW_MS // 1000} 秒内回切时需要重启的风险。
+prewarm 从 prewarm_candidates 中选择，提前预读下一步可能要用的应用文件。
+结合当下任务、短暂离开的可能性和资源代价判断期望收益。目的还不清晰时也能根据操作做决定。
+none 表示维持现状。请权衡每种可行动作，选当前最值得执行的一项，reason 说明依据。
 target 必须是所选列表内的完整包名，none 时为空字符串。不要断言进程仍在或必能降低时延。
 
 recent_task_context 的 observed_seconds_since_last_exit 只累计已观测到的已结束页面。
@@ -27,10 +26,8 @@ execution_status 中 not_executed 表示仅建议，pending 待确认，executed
 
 KILL = """
 可额外选择 kill，表示建议请求系统停止一个应用。只能从 kill_candidates 选。
-需要同时说明近期直接回收活动、目标任务已结束的具体证据、为何短期内不太会返回。
-扫描计数不能证明目标进程仍存活或占用多少内存，单独的低返回率或回收活动不足以支持 kill。
-可能正在编辑、上传、播放、导航、通话或执行其他后台任务时不要选择 kill。
-若不能排除中断任务或丢失进度的风险，选 none。不能把不值得 retain 等同于值得 kill。
+结合进程可能占用的资源、任务完成度和再次使用的成本权衡 kill，说明理由。
+考虑中断编辑、上传、播放、导航、通话等可能带来的损失。回收计数是参考，不能证明进程状态。
 """
 
 FEEDBACK = """
@@ -45,18 +42,6 @@ observed_candidate_return 是旧窗口实际返回的首个可保留对象，可
 未看到返回不能证明停止应用是安全的，也不能证明节省了内存。
 若 A→B 时漏保了 A，随后 B→A 只证实 A 返回。独立判断新的时间窗内是否会去 B。
 """
-
-
-def _negative_history(observation, target):
-    # A relative decrease is insufficient. Require complete repeated misses
-    # for this target and the same retention window.
-    return any(
-        r["target"] == target and r["direction"] == "DECREASE"
-        and r["within_seconds"] * 1000 == RETAIN_WINDOW_MS
-        and r["matched"]["returns"] == r["matched"]["incomplete"] == 0
-        and r["matched"]["no_return_in_window"] >= MIN_REPEATED_OUTCOMES
-        for r in observation.get("revisit_evidence", [])
-    )
 
 
 def _protected(app):
@@ -76,11 +61,8 @@ def decide_resources(
     prewarm = list(dict.fromkeys(app for app in installed if app != foreground))
     allowed = set(prewarm)
     retain = list(dict.fromkeys(app for app in recently_visible if app in allowed))
-    # Old clients never opt in. A refault count alone is not a direct scan.
-    kill = []
-    if kill_candidates and (memory or {}).get("reclaim", {}).get("direct_scan_pages", 0) > 0:
-        kill = [app for app in retain if app in kill_candidates and not _protected(app)]
-
+    # Model weighs memory evidence and history. Only validate the advertised scope.
+    kill = [app for app in retain if app in (kill_candidates or ()) and not _protected(app)]
     def result(action, target, reason, considered=""):
         reply = {"action": action, "target": target, "reason": reason}
         if feedback_window_ms or action == "kill":
@@ -114,7 +96,5 @@ def decide_resources(
         if action == "kill" and target in kill:
             return result(action, target, reason)
         if (action == "retain" and target in retain) or (action == "prewarm" and target in prewarm):
-            if _negative_history(observation or {}, target):
-                return result("none", "", "相同条件下重复观测到短时未返回，本轮跳过该目标", target)
             return result(action, target, reason)
     return result("none", "", "模型返回的动作或目标无效")

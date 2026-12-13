@@ -36,13 +36,13 @@ class BehaviorWorkflow(unittest.TestCase):
         with self.assertRaises(ValueError):
             learn(list(reversed(self.train)), 45)
 
-    def test_veto_limited_to_requested_target_and_complete_negative_history(self):
+    def test_history_is_evidence_not_a_veto(self):
         rule, = matching(self.rules, self.observation("Editor"))
         target = rule["target"]
         kwargs = dict(foreground="demo.other", installed=[target], recently_visible=[target])
         with patch("src.agents.resources.invoke_llm", return_value={"action": "retain", "target": target, "reason": "test"}):
             def action(r):
                 return decide_resources({}, observation={"revisit_evidence": [r]}, **kwargs)["action"]
-            self.assertEqual(action(rule), "none")
+            self.assertEqual(action(rule), "retain")
             self.assertEqual(action(rule | {"matched": rule["matched"] | {"incomplete": 1}}), "retain")
             self.assertEqual(action(rule | {"target": "demo.unrelated"}), "retain")
