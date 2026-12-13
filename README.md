@@ -1,6 +1,6 @@
 # cloud2 · 手机资源调度实验
 
-`cloud2` 接收 `phone2` 的 v2 观测，调用 DeepSeek 推测用户意图和下一步活动，返回一次资源建议。当前手机的 `watch` 只记录建议和后续结果，不执行调度。意图判断和回切命中可用于分析，实际启动时延仍需单独测量。
+`cloud2` 接收 `phone2` 的 v2 观测，调用 DeepSeek 推测用户意图和下一步活动，返回一次资源建议。手机端的 `watch` 默认记录建议和后续结果，显式启用执行后会在本机复核并尝试调度。意图判断和回切命中可用于分析，实际启动时延仍需单独测量。
 
 ## 从手机到三个 Agent
 
@@ -108,9 +108,9 @@ Invoke-RestMethod -Method Post -Uri $predictUrl -ContentType 'application/json; 
 
 `scene.task` 与顶层 `intent` 表示同一个目的假设。支持反馈时还包含 `scene.alternative`、`scene.check_next` 和顶层 `considered_target`。`action` 允许 `retain`、`prewarm`、`kill` 和 `none`。`none` 的 `target` 为空。若模型建议越界目标或当前前台，服务会返回 `none`。
 
-`kill` 表示建议停止应用。v2 手机需显式提供 `kill_candidates`，且 `memory.reclaim.direct_scan_pages` 必须大于零。服务只向资源 Agent 提供其中已安装、近期可见、非当前前台且未被保护规则排除的包名。名单缺失时，旧客户端不会收到此建议。直接回收仅用于开放候选，Agent 还需判断任务是否结束以及中断风险。可在上面的合成请求中加入 `"kill_candidates":["demo.calc"]` 并将直接扫描页数改为正数测试。模型仍可选择 `none`。
+`kill` 表示建议停止应用。手机需显式提供 `kill_candidates`，服务只向资源 Agent 提供其中已安装、近期可见、非当前前台且未被保护规则排除的包名。名单缺失时，旧客户端不会收到此建议。直接回收页数和过去的回切情况供模型权衡，没有最低扫描量要求。可在上面的合成请求中加入 `"kill_candidates":["demo.calc"]` 测试。模型仍可选择 `none`。
 
-手机只记录建议。对于 `kill`，`considered_target` 与 `target` 相同。若目标在回包后 45 秒内返回，下一轮反馈仍为 `returned_in_window`，回放报告单列为 `kill_return_risk`。完整窗口内未观察到返回记为 `kill_no_return_observed`，无法据此证明安全性或内存收益。
+对于 `kill`，`considered_target` 与 `target` 相同。若目标在回包后 45 秒内返回，下一轮反馈仍为 `returned_in_window`，回放报告单列为 `kill_return_risk`。完整窗口内未观察到返回记为 `kill_no_return_observed`，无法据此证明安全性或内存收益。是否实际发出停止命令要核对手机端的 `action_result`。反馈中的 `execution_status` 区分仅记录、待确认、已执行、跳过与失败。
 
 候选应用继续由服务端构造。从 `installed` 排除当前前台包得到 `prewarm_candidates`，再从 `recently_visible` 中筛出属于该集合的包作为 `retain_candidates`。在这个例子里，唯一可保留的候选是计算器。可选的 `last_decision.for_visit_id` 标明上次建议对应的停留，`execution_status = "not_executed"` 表示该建议只被记录。首次请求可以省略 `last_decision`。
 
