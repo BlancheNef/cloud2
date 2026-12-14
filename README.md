@@ -1,15 +1,18 @@
-# cloud2 · 手机资源调度实验
+# cloud2 · 场景理解、资源决策与行为归纳
 
-`cloud2` 接收 `phone2` 的 v2 观测，调用 DeepSeek 推测用户意图和下一步活动，返回一次资源建议。手机端的 `watch` 默认记录建议和后续结果，显式启用执行后会在本机复核并尝试调度。意图判断和回切命中可用于分析，实际启动时延仍需单独测量。
+`cloud2` 是一个 Python HTTP 服务。它接收 [phone2](https://github.com/BlancheNef/phone2) 汇总的页面轨迹，调用 DeepSeek 推测下一步活动，返回一次资源建议。手机负责决定是否执行、记录后续行为并测量启动时延。
+
+首次使用可以先[运行测试](#运行测试)，无需模型密钥或手机。接入真实模型时，选择[本地启动](#本地启动)或[在 Linux 服务器上部署](#在-linux-服务器上部署)，再用[合成请求](tests/phone2.json)联调。
 
 ## 从手机到三个 Agent
 
-| 入口 | 数据流 |
-| --- | --- |
-| `POST /predict` | [HTTP 入口](src/server.py) → [phone2 协议校验与拆分](src/phone2.py) → [在线编排](src/orchestrator.py) → [场景理解](src/agents/scene.py) → [资源决策](src/agents/resources.py) |
-| `POST /behavior` | [切换记录与规则匹配](src/revisits.py) → [行为归纳](src/agents/behavior.py) → 手机保存规则 |
+| Agent | 什么时候运行 | 主要输入和输出 |
+| --- | --- | --- |
+| 1 · [场景理解](src/agents/scene.py) | `POST /predict` 第一步 | 结合本次页面、近期操作、匹配规则和上次假设，生成 `scene` |
+| 2 · [资源决策](src/agents/resources.py) | 同一请求中等待场景结果 | 结合场景、候选应用、可用的回收计数和动作反馈，选择 `retain`、`prewarm`、`kill` 或 `none` |
+| 3 · [行为归纳](src/agents/behavior.py) | 手机另行请求 `POST /behavior` | 从分会话的切换记录中归纳重访规律，返回由手机保存的 `rules` |
 
-三个 Agent 共用 [DeepSeek 客户端](src/invoke_llm.py)。手机负责选择近期轨迹、读取历史规则并核对先前预测。云端每次只使用请求携带的数据。
+读代码时可从 [HTTP 入口](src/server.py) 开始。在线路径先[校验并拆分 v2 请求](src/phone2.py)，再由[编排器](src/orchestrator.py)顺序调用前两个 Agent。离线路径在 [revisits.py](src/revisits.py) 中准备证据和校验规则。三个 Agent 共用 [DeepSeek 客户端](src/invoke_llm.py)。服务不会从归档恢复对话，跨请求的上下文由手机选择并随请求发送。
 
 ## Agent 3 和在线预测
 
@@ -38,7 +41,13 @@ $env:LLM_ARCHIVE_DIR = Join-Path $PWD 'llm-archive'
 uv run --locked --env-file .env python -m src.server
 ```
 
-装有 GNU Make 时，也可以运行 `make serve`。服务监听 `http://127.0.0.1:4056`，按 `Ctrl+C` 停止。
+装有 GNU Make 时，也可以运行 `make serve`。本地默认监听 `http://127.0.0.1:4056`，按 `Ctrl+C` 停止。
+
+| 配置 | 作用 |
+| --- | --- |
+| `CLOUD2_HOST` | 默认 `127.0.0.1`，`make deploy` 将它设为 `0.0.0.0` |
+| `CLOUD2_PORT` | 默认 `4056`，修改后同步更新手机端 URL |
+| `LLM_ARCHIVE_DIR` | `make serve` 默认使用项目里的 `llm-archive/`。直接运行 Python 时，留空或未设置即关闭归档 |
 
 ## 在 Linux 服务器上部署
 
@@ -76,7 +85,9 @@ make deploy
 curl -i -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:4056/predict
 ```
 
-客户端使用服务器可达的 IP 或域名，例如 `http://server.example.com:4056/predict`。直连需要服务器防火墙和云安全组允许客户端访问 TCP 4056。部署者配置了 HTTPS 反向代理时，客户端使用代理提供的 HTTPS 地址。
+客户端使用手机可达的 IP 或域名，例如 `http://server.example.com:4056/predict`。直连需要服务器防火墙和云安全组允许客户端访问 TCP 4056。部署者配置了 HTTPS 反向代理时，客户端使用代理提供的 HTTPS 地址。
+
+此地址可用于手机端的在线预测。若在手机上启用了 `PHONE2_EXECUTE_APPS`，当前执行器只接受手机回环地址上的 `/predict`，需要另行配置受信任的转发。云端返回建议本身不会触发系统命令。
 
 ## 用 phone2 的 v2 请求联调
 
@@ -125,7 +136,9 @@ v2 请求仍带有旧容量字段以兼容已部署的服务。这些字段以�
 - `request` 在发送前写入。`payload.messages` 含实际系统提示词和发给模型的上下文。
 - `result` 记录 `raw_response`、`http_status`、`elapsed_ms` 和 `error`。即使模型回复解析失败，仍可检查原始响应。
 
-个人长期记忆由手机维护。开发阶段的归档会保存本次调用携带的个人上下文。归档写入进程的 `LLM_ARCHIVE_DIR` 所指目录；未设置时关闭。归档和 `.env` 已加入 Git 忽略规则。[llm_archive.py](src/llm_archive.py)
+联调时先按 `observation.current.visit_id` 找到同一次页面停留的 `scene` 和 `resources` 请求，再分别按 `call_id` 找到回复。不同手机和不同观测进程可能重用停留编号，分析前应先隔离实验轮次。是否实际调度要查手机的 `action_result`。
+
+个人长期记忆由手机维护。开启[调用归档](src/llm_archive.py)后，云端文件也会包含本次调用携带的个人上下文。默认归档目录和 `.env` 已加入 Git 忽略规则，自定义目录需自行管理。
 
 ## 运行测试
 
