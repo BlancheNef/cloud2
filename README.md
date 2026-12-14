@@ -118,7 +118,9 @@ v2 请求仍带有旧容量字段以兼容已部署的服务。这些字段以�
 
 ## 查看模型调用归档
 
-按上述方式启动后，打开本地 `cloud2/llm-archive/YYYY-MM-DD.jsonl`（UTC 日期）。用 `agent` 区分三个 Agent，用 `call_id` 配对同一次调用：
+按上述方式启动后，服务在本机的 `cloud2/llm-archive/YYYY-MM-DD.jsonl` 中按 UTC 日期记录模型调用。这个目录只存服务的模型调用记录。手机 trace、操作记录和分析报告由实验端按轮次单独保存。
+
+用 `agent` 区分三个 Agent，用 `call_id` 配对同一次调用。
 
 - `request` 在发送前写入。`payload.messages` 含实际系统提示词和发给模型的上下文。
 - `result` 记录 `raw_response`、`http_status`、`elapsed_ms` 和 `error`。即使模型回复解析失败，仍可检查原始响应。
